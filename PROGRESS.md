@@ -1,10 +1,12 @@
-# Progress (27 Nov 2026), top layer v28
+# Progress (27 Nov 2026), top layer v29
 
-Paper source: source/paper-source.txt ("Step 11 - paper source, top layer 27 Nov 2026_v28.txt"), written from the compact rewrite (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
+Paper source: source/paper-source.txt ("Step 11 - paper source, top layer 27 Nov 2026_v29.txt"), written from the compact rewrite (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
 
-## Status of v28
+## Status of v29
 
-- Fresh review of v28: COMPLETE ABOVE NAMED BREAKS (0 false steps, 0 required fixes). v27 merged wave 1 of Round 1 (20 independently checked fragments); v28 applies the five fixes required by the review of v27.
+- v29 is v28 with one change: the author line now reads "Arnoldo Miranda, with the assistance of Claude (Anthropic) through Cowork". The mathematics, the counts and the review below are those of v28. The page is built with generator v8.1 (one continuous page, formulas typeset at build time, a Back box after "Open everything in this section").
+
+- Fresh review of v28 (applies to v29): COMPLETE ABOVE NAMED BREAKS (0 false steps, 0 required fixes). v27 merged wave 1 of Round 1 (20 independently checked fragments); v28 applies the five fixes required by the review of v27.
 - Steps by status: 723 proved on the page, 261 open breaks, 117 definitions, 2 cited published results, 60 orientation (not steps of the proof); 1,163 nodes in all.
 - Open named steps (breaks): 261, of which 158 in New (the proof's own argument) and 103 in Lib (its library).
   - constant C_0 of the data 9, Lemma 4.1 0, definitions of Section 5 20, Theorem A 56, Theorem B 44, Theorem C 130, Lemma 5.0 2. The layers of C_0 and of Lemma 4.1 each reach 41 breaks in all (see the overview).

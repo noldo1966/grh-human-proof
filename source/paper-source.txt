@@ -1,4 +1,5 @@
-%% Step 11 - paper source, top layer (27 Nov 2026), v28.
+%% Step 11 - paper source, top layer (27 Nov 2026), v29.
+%% v29: authorship line corrected at Arnoldo's request (Arnoldo Miranda, with the assistance of Claude (Anthropic) through Cowork); no other change.
 %% v28: the review of v27 fixed (required fixes 1 to 5 in fock.split, desc.lin and fold.gen; N1 to N6); the reach of the layers of Lemma 4.1 and C_0 stated in s1.found and s6.map (Step 21 - v28 changes 27 Nov 2026_v1.md).
 %% v27: Round 1 wave 1 merged (20 fragments: 13 open steps closed in place, 81 nodes added in 30 blocks, 26 of them new); the base fixes a to f of the merge; the users named in the fragment reports pointed at the new nodes; s1.found and s6.map regenerated (Step 21 - v27 changes 27 Nov 2026_v1.md).
 %% v26: the review of v25 fixed (F1 three anchors to the parameters of Theorem 3.1, R2, R3); Round 0b wave 2 merged (R0b-W2-MIX, 7 nodes) with its note corrections and the pointing of the open steps that name its lemmas; s1.found and s6.map regenerated (Step 21 - v26 changes 27 Nov 2026_v1.md).
@@ -36,7 +37,7 @@
 %% (LFunction_one_sub_eq_zero statement), GUIDE.md of grh-compact.
 
 = title: The Riemann Hypothesis and GRH for Dirichlet L-functions: a human-language proof from the compact Lean proof
-= author: Arnoldo Miranda
+= author: Arnoldo Miranda, with the assistance of Claude (Anthropic) through Cowork
 = running title: RH and GRH from the compact Lean proof
 = first page: 1
 

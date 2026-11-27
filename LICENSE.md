@@ -1,6 +1,6 @@
 # License
 
-© 2026 Arnoldo Miranda; written with Claude (Anthropic) as assistant.
+© 2026 Arnoldo Miranda; written with the assistance of Claude (Anthropic) through Cowork.
 
 This work (the human-language proof, its page and its source text) is licensed under the
 Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International License (CC BY-NC-ND 4.0).

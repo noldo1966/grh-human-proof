@@ -1,5 +1,40 @@
 #!/usr/bin/env python3
-"""Step 151 - build paper, v2 (23 Nov 2026).
+"""Step 11 - build paper, generator v8.1 (27 Nov 2026).
+New in v8.1 (27 Nov 2026), a small revision of v8:
+  1. "Open everything in this section" now shows the floating Back box, as a jump does (navigation v4: a history
+     state is pushed and the depth is counted). Its label says what was opened, for example "Section 4: opened
+     everything". Back closes everything that the button opened (and nothing that was open before) and returns the
+     section heading to where it was on the screen; Forward opens it again. Pressing the button again to close the
+     section, when its opening is the last step on the Back stack, is the same as Back.
+  2. The Back label shows formulas typeset: it reuses the prerendered SVG of the clicked words, with plain text in
+     the tooltip, where TeX is turned into readable characters (the TeX command for chi becomes the Greek letter chi). No "$" and no
+     backslash appear in the label or the tooltip, and the doubled period of "Theorem 1.1.:" is gone. The search
+     label ("Search: ...") is cleaned the same way.
+  The paper text, the counts, search, feedback, printing and the PDF are as in v8.
+
+New in v8 (27 Nov 2026): the page is one continuous web page, with no simulated sheets, so nothing can be cut
+off; an opened layer is put right below its line. Page numbers exist only in print and in the PDF (Portable
+Document Format), where the browser paginates by CSS (Cascading Style Sheets) paged media: letter size, running
+head, page numbers, the copyright footer on every page, headings kept with their text, short paragraphs not split,
+long paragraphs flowing across pages. Every formula is typeset once, here, by MathJax 3.2.2 in Node
+("Step 11 - render math 27 Nov 2026_v1.js"), as SVG (Scalable Vector Graphics) with one shared copy of each
+letter shape, so the reader's browser typesets nothing. The typeset templates are packed in gzip blocks outside
+the page's DOM (Document Object Model) and put into the page only when a layer opens; closing a layer takes them
+out again. Each formula keeps its TeX source (copying a formula copies its TeX). "Open every layer" is replaced
+by "Open everything in this section" in every section heading, and by a separate PDF of the whole document with
+every layer open ("<prefix> - everything open.pdf"), printed by headless Chromium. Printed copies and the PDF
+carry a small location label beside every paragraph (step id and paragraph number) and, on the first page, how
+to report a problem: give the margin label and the version. With very many lines open (more than 1,500, where a
+browser may fail to print), the Print button first offers the ready-made PDF; Cancel prints anyway. The paper text
+(the templates), the embedded data, the expert layer and the audit are exactly those of v7.
+
+Usage:
+  python3 "Step 11 - build paper 27 Nov 2026_v8.1.py" SOURCE.txt OUTPUT_PREFIX [--version v26] [v7 options]
+          [--page-url URL] [--no-pdf] [--node PATH] [--mathjax-dir DIR]
+  It needs Node and mathjax-full 3.2.2 (in the project folder: npm install mathjax-full@3.2.2), and, for the
+  PDF, Python's playwright with its Chromium, and pypdf. It reports its progress at every stage.
+
+Earlier versions:
 New in v7 (27 Nov 2026): a notice under the author (copyright, license CC BY-NC-ND 4.0, version and date, where the
 current version is) and a short footer on every sheet, so saved or printed copies carry them; options --holder,
 --year, --license, --license-url, --date, --canonical-url. The paper text and data are unchanged.
@@ -501,7 +536,9 @@ def notes_html(n):
     return " · ".join(notes) + ' · <span class="nid">%s</span>' % html.escape(n.nid)
 
 
-def layered_html(header, sections, ids):
+def layered_parts(header, sections, ids):
+    """The embedded data and the templates, exactly as generator v7 made them (v8 stores the templates
+    differently, but their text is the same, string for string)."""
     data = {"nodes": {}, "secs": [], "meta": {
         "title": header.get("title", sections[0].title if sections else "Paper"),
         "author": header.get("author", ""),
@@ -525,43 +562,76 @@ def layered_html(header, sections, ids):
             "top": is_top(n),
         }
         for pi, (h, _, _) in enumerate(paras):
-            tpl.append('<div class="tp" data-n="%s" data-p="%d">%s</div>' % (html.escape(n.nid), pi, h))
-        tpl.append('<div class="tp" data-n="%s" data-p="n">%s</div>' % (html.escape(n.nid), notes_html(n)))
+            tpl.append((n.nid, str(pi), h))
+        tpl.append((n.nid, "n", notes_html(n)))
     for s in sections:
         if s.shared:
             continue
         data["secs"].append({"num": s.num, "name": s.name, "level": s.level, "nodes": [n.nid for n in s.nodes]})
-    fonts = "".join(
+    return data, tpl
+
+
+def v7_tpl_html(tpl):
+    """The #tpl content of a v7 page, for the identity check (v8 does not put it in the page)."""
+    return "".join('<div class="tp" data-n="%s" data-p="%s">%s</div>' % (html.escape(nid), p, h) for nid, p, h in tpl)
+
+
+def fonts_css():
+    return "".join(
         "@font-face{font-family:'CMU Serif';font-style:%s;font-weight:%s;src:url(data:font/woff2;base64,%s) format('woff2')}" % (
             st, wt, FONTS[key])
         for key, st, wt in (("500-roman", "normal", "400"), ("500-italic", "italic", "400"),
                             ("700-roman", "normal", "700"), ("700-italic", "italic", "700")) if key in FONTS)
-    return PAGE.replace("@@TITLE@@", html.escape(data["meta"]["title"])) \
-               .replace("@@FONTS@@", fonts) \
-               .replace("@@CSS@@", CSS) \
-               .replace("@@TPL@@", "".join(tpl)) \
-               .replace("@@DATA@@", json.dumps(data).replace("</", "<\\/")) \
-               .replace("@@JS@@", JS)
+
+
+def css_str(s):
+    """A CSS string literal: quotes, backslashes and every character outside ASCII escaped."""
+    out = []
+    for ch in s:
+        if ch in '"\\' or ord(ch) > 126 or ord(ch) < 32:
+            out.append("\\%06x" % ord(ch))
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def gz64(text):
+    import gzip
+    return base64.b64encode(gzip.compress(text.encode("utf-8"), 9, mtime=0)).decode("ascii")
+
+
+def pack_store(keys, typeset, tex_html, block_bytes):
+    """The template store: the typeset templates in gzip blocks of about block_bytes each (in reading order,
+    so a layer's templates are mostly in one or two blocks), and the TeX-source templates in one gzip block.
+    Nothing of it is in the page's DOM until a layer is opened."""
+    bounds, blocks, cur, size = [], [], [], 0
+    for i, h in enumerate(typeset):
+        if cur and size + len(h) > block_bytes:
+            blocks.append(gz64(json.dumps(cur, ensure_ascii=False)))
+            cur, size = [], 0
+        if not cur:
+            bounds.append(i)
+        cur.append(h)
+        size += len(h)
+    if cur:
+        blocks.append(gz64(json.dumps(cur, ensure_ascii=False)))
+    return {"keys": keys, "bounds": bounds, "blocks": blocks, "tex": gz64(json.dumps(tex_html, ensure_ascii=False))}
 
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@@TITLE@@</title>
-<style>@@FONTS@@</style><style>@@CSS@@</style>
-<script>
-window.MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],tags:'none',tagSide:'left',tagIndent:'0em'},
- svg:{fontCache:'none'},
- startup:{typeset:false,pageReady:()=>MathJax.startup.defaultPageReady().then(()=>window.__mathReady&&window.__mathReady())}};
-</script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async onerror="window.__mathFailed=1;window.__mathFail&&window.__mathFail()"></script>
+<style>@@FONTS@@</style><style>@@MJCSS@@</style><style>@@CSS@@</style><style>@@PRINTCSS@@</style><style id="pside">@@SIDECSS@@</style><style id="pfirst">@@FIRSTCSS@@</style><script type="text/plain" id="pswap">@@SWAPCSS@@</script>
 </head><body>
 <div id="bar"><span class="hint">Rest the pointer on a line: a <b class="pk">+</b> appears in the right margin and opens the layer under the line. A term or symbol with a dotted underline opens its own layer. Every layer has its own <b class="pk">+</b> marks.</span>
 <span class="srch" role="search"><input id="sq" type="search" placeholder="Find in every layer (press /)" aria-label="Find in every layer" title="Find words or TeX in every layer, open or closed. Enter: next place; Shift-Enter: previous; Escape: clear." autocomplete="off" spellcheck="false"><button id="sprev" type="button" title="Previous place (Shift-Enter)">&#9650; Previous</button><button id="snext" type="button" title="Next place (Enter)">&#9660; Next</button><span id="scount" aria-live="polite"></span></span>
-<span class="btns"><button id="barback" type="button" hidden>&#8592; Back</button><button id="all">Open every layer</button><button id="none">Close every layer</button><button id="notes">Author notes: hidden</button><button id="zo">&minus;</button><button id="zi">+</button><button id="pr">Print</button></span></div>
+<span class="btns"><button id="barback" type="button" hidden>&#8592; Back</button><button id="none" type="button">Close every layer</button><button id="notes" type="button">Author notes: hidden</button><button id="zo" type="button" title="Smaller text">&minus;</button><button id="zi" type="button" title="Larger text">+</button><button id="pr" type="button" title="Print what is open">Print</button>@@PDFLINK@@</span></div>
+<svg id="MJX-SVG-global-cache" style="display:none" aria-hidden="true">@@GLYPHS@@</svg>
 <div id="stage"><div id="pages"></div></div>
-<div id="lzstat" role="status" aria-live="polite">Typesetting&hellip;</div>
+<div id="lzstat" role="status" aria-live="polite">Loading&hellip;</div>
 <div id="nav" hidden><button id="navback" type="button"><b>Back to where you were</b><span id="navlab"></span></button><button id="navstart" type="button" hidden><b>Back to the start</b></button></div>
 <script type="application/json" id="fbcfg">@@FBCFG@@</script>
+<script type="application/json" id="v8cfg">@@V8CFG@@</script>
 <div id="fbp" hidden role="dialog" aria-labelledby="fbh"><button id="fbclose" type="button" aria-label="Close" title="Close (Escape)">&times;</button>
 <div id="fbh">Comment on this line</div>
 <div class="fbsub">Filled in by the page:</div>
@@ -579,77 +649,83 @@ window.MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],tags:'none
 <div class="fbbtns"><a id="fb_gh" class="fbsend" href="#" target="_blank" rel="noopener">Send on GitHub</a><a id="fb_mail" class="fbsend" href="#">Send by email</a></div>
 <div id="fbmsg" class="fbnote" role="status"></div>
 </div>
-<div id="tpl" aria-hidden="true">@@TPL@@</div>
+<script type="application/json" id="store">@@STORE@@</script>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>@@JS@@</script>
 </body></html>"""
 
-# Page geometry measured from Zhang, Annals 179 (2014), pages 1122 and 1123 (612 by 792 points):
-# text block 118.8 to 489.4 pt across (left margin 1.65 in, width 5.15 in); running head baseline
-# 109.8 pt from the top; first text baseline 137.8 pt; last text line ends near 702 pt; line spacing
-# 13.9 pt; body type Computer Modern 10 pt, abstract 9 pt.
+# Screen: one continuous white column. Every length that was in points or inches on the v7 sheets is
+# multiplied by --z, the text size chosen with the - and + buttons, so the text reflows (font scaling).
+# The column's text is 5.15 in wide at size 1, as on the v7 sheets (and as in Zhang, Annals 179, 2014).
 CSS = r"""
-:root{--acc:#c8195f;--rule:#b9c3c8;--tint:rgba(30,70,90,.035);--ind:0.19in}
+:root{--acc:#c8195f;--rule:#b9c3c8;--z:1;--ind:calc(.19in*var(--z))}
 *{box-sizing:border-box}
 html,body{margin:0;background:#8a9297}
+html,body{overflow-anchor:none}
+html.anch:not(.noanchor),html.anch:not(.noanchor) body{overflow-anchor:auto}
+/* a formula wider than its line is narrowed to fit (on v7's sheets it was cut off at the sheet's edge) */
+#pages mjx-container[jax="SVG"]>svg{max-width:100%;min-width:0!important}
+#pages mjx-container[jax="SVG"][display="true"]{min-width:0!important}
+#pages.big .row[data-inst],#pages.big .row.note{content-visibility:auto;contain-intrinsic-size:auto 40px;overflow-clip-margin:.4in;padding-right:calc(.9in*var(--z));margin-right:calc(-.9in*var(--z))}
+#pages.big .row[data-inst]>.lp{right:calc(.4in*var(--z))}#pages.big .row[data-inst]>.fb{right:calc(.1in*var(--z))}
 #bar{position:sticky;top:0;z-index:5;background:#1e2a30;color:#dfe7ea;font:13px/1.4 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;padding:8px 14px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between}
 #bar .pk{color:#ff6fa3}
-#bar button{font:600 12.5px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#2f3f47;color:#eef3f5;border:1px solid #4b5f69;border-radius:5px;padding:5px 9px;margin-left:4px;cursor:pointer}
-#bar button:hover{background:#3d525c}
+#bar button,#bar a.btn{font:600 12.5px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#2f3f47;color:#eef3f5;border:1px solid #4b5f69;border-radius:5px;padding:5px 9px;margin-left:4px;cursor:pointer;text-decoration:none;display:inline-block}
+#bar button:hover,#bar a.btn:hover{background:#3d525c}
 #bar #barback{background:#c2185b;border-color:#ff6fa3;color:#fff}
 #bar #barback:hover{background:#d81b60}
 #bar button[hidden]{display:none}
-#stage{padding:22px 0 60px}
-#pages{transform-origin:top left;margin:0 auto}
-.sheet{position:relative;width:8.5in;height:11in;background:#fff;color:#111;margin:0 0 .28in;box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden;
- font-family:"CMU Serif","Latin Modern Roman","Computer Modern",Georgia,serif;font-size:10pt;line-height:13.9pt;font-kerning:normal;text-rendering:optimizeLegibility;hyphens:auto;-webkit-hyphens:auto}
-.rh{position:absolute;left:1.65in;width:5.15in;top:1.35in;height:12pt;font-size:8pt;letter-spacing:.06em;text-transform:uppercase;display:flex;justify-content:center;align-items:flex-end}
-.rh .pn{position:absolute;font-size:9pt;letter-spacing:0;bottom:0}
-.sheet.even .rh .pn{left:0}.sheet.odd .rh .pn{right:0}
-.body{position:absolute;left:1.65in;top:1.77in;width:5.15in;height:7.98in;display:flow-root}
+#stage{padding:22px 8px 60px}
+#pages{position:relative;background:#fff;color:#111;margin:0 auto;box-shadow:0 2px 10px rgba(0,0,0,.35);
+ width:calc(7.15in*var(--z));max-width:100%;padding:calc(.8in*var(--z)) calc(1in*var(--z)) calc(1in*var(--z));
+ font-family:"CMU Serif","Latin Modern Roman","Computer Modern",Georgia,serif;font-size:calc(10pt*var(--z));line-height:calc(13.9pt*var(--z));
+ font-kerning:normal;text-rendering:optimizeLegibility;hyphens:auto;-webkit-hyphens:auto;orphans:3;widows:3}
 .row{position:relative;text-align:justify}
 .row p,.row ul,.row ol{margin:0}
 .row ul,.row ol{padding-left:1.6em}
 .row.d0{text-indent:1.5em}
-.row.d0.list,.row.d0.disp,.row.d0.title,.row.d0.author,.row.d0.toc,.row.d0.sec{text-indent:0}
-.row.thm.d0{padding-top:6.95pt;padding-bottom:6.95pt}
+.row.d0.list,.row.d0.disp,.row.d0.title,.row.d0.author,.row.d0.toc,.row.d0.sec,.row.d0.sub,.row.d0.notice,.row.d0.pnote{text-indent:0}
+.row.thm.d0{padding-top:calc(6.95pt*var(--z));padding-bottom:calc(6.95pt*var(--z))}
 .row .th{font-variant:small-caps;letter-spacing:.02em;font-style:normal}
 .row.it{font-style:italic}.row.it .th{font-style:normal}
 .row.it mjx-container{font-style:normal}
-.row.dl{font-size:9pt;line-height:12.4pt;text-indent:0;text-align:left;padding-left:calc(var(--ind)*var(--dd) + 6pt);
- background-image:repeating-linear-gradient(to right,var(--rule) 0,var(--rule) .7pt,transparent .7pt,transparent var(--ind));
+.row.dl{font-size:calc(9pt*var(--z));line-height:calc(12.4pt*var(--z));text-indent:0;text-align:left;padding-left:calc(var(--ind)*var(--dd) + 6pt*var(--z));
+ background-image:repeating-linear-gradient(to right,var(--rule) 0,var(--rule) calc(.7pt*var(--z)),transparent calc(.7pt*var(--z)),transparent var(--ind));
  background-size:calc(var(--ind)*var(--dd)) 100%;background-repeat:no-repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.row.dl.nf{padding-top:3pt}
-.row.lfirst{padding-top:5pt}.row.llast{padding-bottom:5pt}
-.row.sec{text-align:center;padding-top:13.9pt;padding-bottom:6.95pt}
+.row.dl.nf{padding-top:calc(3pt*var(--z))}
+.row.lfirst{padding-top:calc(5pt*var(--z))}.row.llast{padding-bottom:calc(5pt*var(--z))}
+.row.sec{text-align:center;padding-top:calc(13.9pt*var(--z));padding-bottom:calc(6.95pt*var(--z))}
 .row.sec b{font-weight:700}
-.row.sub{text-align:left;padding-top:6.95pt;text-indent:0}
-.row.title{hyphens:none;-webkit-hyphens:none;text-align:center;font-size:17pt;line-height:21pt;padding-top:.35in;padding-bottom:12pt;text-indent:0}
-.row.author{text-align:center;font-size:10pt;padding-bottom:22pt}
-.notice{text-align:center;font-size:8pt;line-height:11pt;color:#555;padding:0 .3in 20pt;text-indent:0;hyphens:none;-webkit-hyphens:none}
-.notice a{color:inherit}
-.ft{position:absolute;left:1.65in;width:5.15in;top:10.05in;font-size:7pt;line-height:9pt;color:#777;text-align:center;letter-spacing:.02em}
+.row.sub{text-align:left;padding-top:calc(6.95pt*var(--z));text-indent:0}
+.row.title{hyphens:none;-webkit-hyphens:none;text-align:center;font-size:calc(17pt*var(--z));line-height:calc(21pt*var(--z));padding-top:calc(.35in*var(--z));padding-bottom:calc(12pt*var(--z));text-indent:0}
+.row.author{text-align:center;padding-bottom:calc(22pt*var(--z))}
+.row.notice{text-align:center;font-size:calc(8pt*var(--z));line-height:calc(11pt*var(--z));color:#555;padding:0 calc(.3in*var(--z)) calc(20pt*var(--z));hyphens:none;-webkit-hyphens:none}
+.row.notice a,.row.pnote a{color:inherit}
+.row.pnote{display:none}
 .row.author .by{font-style:normal}.row.author .nm{font-variant:small-caps;letter-spacing:.02em}
-.row.tochead{text-align:center;padding-bottom:6pt;text-indent:0}
-.row.toc{display:flex;text-align:left;font-size:10pt}
-.row.toc .tt{flex:1}.row.toc .tn{min-width:2.5em;text-align:right}
-.row.tocend{padding-bottom:14pt}
-.row.ref{font-size:8pt;line-height:11pt;color:#333}.rf{font-variant:small-caps}
+.row.tochead{text-align:center;padding-bottom:calc(6pt*var(--z));text-indent:0}
+.row.toc{display:flex;text-align:left}
+.row.toc .tt{flex:1;cursor:pointer}.row.toc .tt:hover{text-decoration:underline}.row.toc .tn{min-width:2.5em;text-align:right}
+.row.tocend{padding-bottom:calc(14pt*var(--z))}
+.row.ref{font-size:calc(8pt*var(--z));line-height:calc(11pt*var(--z));color:#333}.rf{font-variant:small-caps}
 .brk{font-variant:small-caps;color:var(--acc);white-space:nowrap}
-.row.note{display:none;font:7.5pt/10pt -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#45545b;text-indent:0;text-align:left;border-left:2pt solid var(--acc);padding:1pt 0 2pt 5pt;margin-left:calc(var(--ind)*var(--dd))}
+.row.note{display:none;font:calc(7.5pt*var(--z))/calc(10pt*var(--z)) -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#45545b;text-indent:0;text-align:left;border-left:calc(2pt*var(--z)) solid var(--acc);padding:calc(1pt*var(--z)) 0 calc(2pt*var(--z)) calc(5pt*var(--z));margin-left:calc(var(--ind)*var(--dd))}
 body.notes .row.note{display:block}
 .nid{font-family:ui-monospace,Menlo,monospace}
-code{font:8.5pt ui-monospace,Menlo,monospace}
-.lp{position:absolute;right:-.5in;top:-1pt;width:.25in;height:.25in;padding:0;border-radius:50%;border:1.2pt solid var(--acc);background:#fff;color:var(--acc);
- font:700 11pt/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;cursor:pointer;opacity:0;transition:opacity .12s;text-indent:0}
+code{font:calc(8.5pt*var(--z)) ui-monospace,Menlo,monospace}
+.lp{position:absolute;right:calc(-.5in*var(--z));top:-1pt;width:calc(.25in*var(--z));height:calc(.25in*var(--z));padding:0;border-radius:50%;border:1.2pt solid var(--acc);background:#fff;color:var(--acc);
+ font:700 calc(11pt*var(--z))/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;cursor:pointer;opacity:0;transition:opacity .12s;text-indent:0}
 .row:hover>.lp,.lp:focus-visible,.lp.on{opacity:1}
 .lp.on{background:var(--acc);color:#fff}
 .ak{position:relative;border-bottom:.8pt dotted #8a99a0;cursor:pointer;text-indent:0}
-.ak .akp{position:absolute;right:-5pt;top:-5pt;font:700 7.5pt/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--acc);opacity:0;font-style:normal;pointer-events:none}
+.ak .akp{position:absolute;right:-5pt;top:-5pt;font:700 calc(7.5pt*var(--z))/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--acc);opacity:0;font-style:normal;pointer-events:none}
 .ak:hover .akp,.ak.on .akp{opacity:1}
 .ak.on{border-bottom:1pt solid var(--acc)}
 .ak.cyc{border-bottom:none;cursor:default}.ak.cyc .akp{display:none}
 @media (hover:none){.lp{opacity:.55}.ak .akp{opacity:.7}}
+.secall{display:block;margin:calc(5pt*var(--z)) auto 0;font:600 calc(8.5pt*var(--z)) -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--acc);background:#fff;border:1px solid var(--acc);border-radius:5px;padding:2px 9px;cursor:pointer;text-indent:0}
+.secall:hover{background:#fdeef4}
+.secall.on{background:var(--acc);color:#fff}
 #nav{position:fixed;right:16px;bottom:16px;z-index:7;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:13px/1.3 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 #nav[hidden],#nav button[hidden]{display:none}
 #nav button{font-size:14px!important;display:flex;flex-direction:column;align-items:flex-start;max-width:340px;text-align:left;font:inherit;background:#1e2a30;color:#eef3f5;border:1px solid #4b5f69;border-radius:7px;padding:7px 11px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}
@@ -658,10 +734,10 @@ code{font:8.5pt ui-monospace,Menlo,monospace}
 #nav b{font-weight:600}
 #navlab{font-size:11.5px;color:#b9c8ce;max-width:316px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #navlab:empty{display:none}
+#navlab mjx-container{display:inline!important;margin:0!important;text-align:left!important;min-width:0!important;width:auto!important}#navlab mjx-container>svg{display:inline!important;vertical-align:middle}
 @keyframes navhl{0%{background-color:rgba(255,206,84,0)}12%{background-color:rgba(255,206,84,.42)}65%{background-color:rgba(255,206,84,.42)}100%{background-color:rgba(255,206,84,0)}}
 .row.navhl{animation:navhl 1.5s ease-out}
-/* reader feedback (v5): the check mark in a box beside (+), and its panel */
-.fb{position:absolute;right:-.8in;top:-1pt;width:.25in;height:.25in;padding:0;margin:0;border:0;background:transparent;color:var(--acc);cursor:pointer;opacity:.3;transition:opacity .12s;text-indent:0;line-height:0;border-radius:3px}
+.fb{position:absolute;right:calc(-.8in*var(--z));top:-1pt;width:calc(.25in*var(--z));height:calc(.25in*var(--z));padding:0;margin:0;border:0;background:transparent;color:var(--acc);cursor:pointer;opacity:.3;transition:opacity .12s;text-indent:0;line-height:0;border-radius:3px}
 .fb svg{display:block;width:100%;height:100%;pointer-events:none}
 .row:hover>.fb,.fb:focus-visible,.fb.on{opacity:1}
 .fb.on svg rect{fill:var(--acc)}.fb.on svg path{stroke:#fff}
@@ -689,179 +765,243 @@ code{font:8.5pt ui-monospace,Menlo,monospace}
 #fbp a.fbsend[hidden]{display:none}
 #fbp .fbnote{font-size:12px;color:#7a2a00;margin-top:6px}
 #fbp .fbnote:empty{display:none}
-/* lighter page (v6): the status line, the page hidden until the top layer is typeset, and the search box */
 #lzstat{position:fixed;left:12px;bottom:12px;z-index:6;font:12px/1.3 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#eef3f5;background:rgba(30,42,48,.88);border-radius:5px;padding:4px 9px;pointer-events:none}
 #lzstat[hidden]{display:none}
-body:not(.lzshow) #pages{visibility:hidden}
 #bar .srch{display:flex;align-items:center;gap:4px;flex:1 1 300px;max-width:520px}
 #bar #sq{flex:1 1 160px;min-width:120px;font:13px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;padding:4px 8px;border:1px solid #4b5f69;border-radius:5px;background:#f6f8f9;color:#111}
 #bar #sq:focus{outline:2px solid #ff6fa3;outline-offset:0}
 #bar .srch button{margin-left:0;white-space:nowrap}
 #scount{font-size:12px;color:#b9c8ce;min-width:5.5em;white-space:nowrap}
 mark.hit{background:rgba(255,206,84,.75);color:inherit;border-radius:2px;padding:0}
-#tpl .tp.ts{display:none}
-#tpl{position:absolute;left:-10000px;top:0;width:5.15in;visibility:hidden;font-family:"CMU Serif",Georgia,serif;font-size:10pt;line-height:13.9pt}
-@page{size:letter;margin:0}
+"""
+
+# Print and PDF: CSS paged media. The browser paginates; nothing is laid out on simulated sheets. The page
+# margins are small and the white space at the sides is padding inside the page box, so the location label
+# printed beside each paragraph (step id and paragraph number) lies inside the printable area.
+# the running head on odd and even pages, and none on the first page; the PDF build switches these when it prints
+# the document in parts (a part that starts on an even page swaps them; only the first part has a first page)
+SIDECSS = r"""
+@page :right{@top-center{content:@@RUN_ODD@@}@top-right{content:counter(page);font:9pt "CMU Serif",Georgia,serif;vertical-align:bottom;padding-bottom:.18in;padding-right:.95in}}
+@page :left{@top-center{content:@@RUN_EVEN@@}@top-left{content:counter(page);font:9pt "CMU Serif",Georgia,serif;vertical-align:bottom;padding-bottom:.18in;padding-left:1.5in}}
+"""
+SIDECSS_SWAP = r"""
+@page :left{@top-center{content:@@RUN_ODD@@}@top-left{content:counter(page);font:9pt "CMU Serif",Georgia,serif;vertical-align:bottom;padding-bottom:.18in;padding-left:1.5in}}
+@page :right{@top-center{content:@@RUN_EVEN@@}@top-right{content:counter(page);font:9pt "CMU Serif",Georgia,serif;vertical-align:bottom;padding-bottom:.18in;padding-right:.95in}}
+"""
+FIRSTCSS = r"""@page :first{@top-center{content:none}@top-right{content:none}@top-left{content:none}}"""
+PRINTCSS = r"""
+@page{size:letter;margin:1.05in .45in .95in .45in;
+ @top-center{content:@@RUN_ODD@@;font:8pt "CMU Serif",Georgia,serif;letter-spacing:.06em;text-transform:uppercase;vertical-align:bottom;padding-bottom:.18in}
+ @bottom-center{content:@@FOOTER@@;font:7pt "CMU Serif",Georgia,serif;color:#777;letter-spacing:.02em;vertical-align:top;padding-top:.2in}}
 @media print{
- html,body{background:#fff}#bar,#tpl{display:none}#stage{padding:0;height:auto!important}
- .sheet:last-child{break-after:auto;page-break-after:auto}
- #pages{transform:none!important;width:auto!important;margin:0!important}
- .sheet{margin:0;box-shadow:none;break-after:page;page-break-after:always}
- .lp,.akp{display:none!important}.ak{border-bottom:none}
- #nav{display:none!important}.row.navhl{animation:none!important;background-color:transparent!important}
- .fb,#fbp{display:none!important}
- #lzstat{display:none!important}body #pages{visibility:visible!important}mark.hit{background:none!important}
+ :root{--z:1!important}
+ #pages .row{content-visibility:visible!important}
+ #pages.big .row[data-inst],#pages.big .row.note{padding-right:0!important;margin-right:0!important}
+ .row.px{display:none!important}
+ html,body{background:#fff}
+ #bar,#nav,#lzstat,#fbp,.lp,.fb,.akp,.secall,#MJX-SVG-global-cache{display:none!important}
+ #stage{padding:0}
+ #pages{box-shadow:none;width:auto;max-width:none;margin:0;padding:0 .95in 0 1.5in}
+ .ak{border-bottom:none}
+ .row.navhl{animation:none!important;background-color:transparent!important}
+ mark.hit{background:none!important}
+ .row.pnote{display:block;text-align:center;font-size:8pt;line-height:11pt;color:#444;padding:0 .3in 16pt;text-indent:0;hyphens:none;-webkit-hyphens:none}
+ .row[data-loc]::before{content:attr(data-loc);position:absolute;right:100%;top:1pt;margin-right:.12in;width:1.3in;text-align:right;
+  font:5.5pt/6.6pt -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#9aa4a8;font-style:normal;font-weight:400;font-variant:normal;letter-spacing:0;text-indent:0;white-space:normal;overflow-wrap:anywhere}
+ .row.sec,.row.sub,.row.tochead,.row.title,.row.author{break-after:avoid;page-break-after:avoid}
+ .row.disp,.row.toc{break-inside:avoid;page-break-inside:avoid}
+ .row.lfirst.thm .th{break-after:avoid}
 }
 """
 
 JS = r"""
 (function(){
+'use strict';
 const D=JSON.parse(document.getElementById('data').textContent);
 const N=D.nodes, M=D.meta;
+const FB=JSON.parse(document.getElementById('fbcfg').textContent);
+const V8=JSON.parse(document.getElementById('v8cfg').textContent);
+const ST=JSON.parse(document.getElementById('store').textContent);
+document.getElementById('store').textContent='';          // the store is parsed once; its text is let go
 const open=new Set();            // keys: inst|L (line layer) and inst|aK (anchor K)
-let rows=new Map();              // row cache: key -> element
-let scale=1;
+let rows=new Map();              // row cache: key -> element (only rows shown, or about to be)
 let segs=new Map();              // open key -> [first row, last row] of its content in the last sequence
-const tplOf={};
 const FBSVG='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M7.2 12.4l3.3 3.3L17 9.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-document.querySelectorAll('#tpl .tp').forEach(t=>{tplOf[t.dataset.n+'|'+t.dataset.p]=t;});
-const FBTXT={};                  // v5: the first words of every line, with the TeX source, read before MathJax runs
-document.querySelectorAll('#tpl .tp').forEach(t=>{if(t.dataset.p!=='n')FBTXT[t.dataset.n+'|'+t.dataset.p]=fbText(t,260);});
-function fbText(t,max){            // plain text of a template, TeX kept, the (+) marks of anchors left out
+const PG=document.getElementById('pages');
+function el(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+const kidsOf={};
+function isKid(p,c){return (kidsOf[p]||[]).indexOf(c)>=0;}
+@@KIDS@@
+// ---- the template store (generator v8): typeset at build time, kept out of the DOM, unpacked on demand ----
+const KI=new Map();ST.keys.forEach((k,i)=>KI.set(k,i));
+const BLK=new Map(),BLKP=new Map();let useTick=0;const BLKUSE=new Map();
+const LZ={unpacks:0,prof:{fill:0,ins:0,keep:0,yield:0,n:0,slices:0},busyN:0,waiters:[],job:null,shown:false,failed:false,maxBlocks:V8.cacheBlocks||48};
+function blockOf(i){let lo=0,hi=ST.bounds.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(ST.bounds[m]<=i)lo=m;else hi=m-1;}return lo;}
+async function gunzip(b64){
+  const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  const s=new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'));return await new Response(s).text();
+}
+function loadBlock(b){if(BLK.has(b))return null;if(!BLKP.has(b)){LZ.unpacks++;}if(!BLKP.has(b))BLKP.set(b,gunzip(ST.blocks[b]).then(t=>{BLK.set(b,JSON.parse(t));BLKP.delete(b);}));return BLKP.get(b);}
+function blocksFor(tkeys){const bs=new Set();for(const k of tkeys){const i=KI.get(k);if(i==null)continue;const b=blockOf(i);if(!BLK.has(b))bs.add(b);}return [...bs];}
+function tsHTML(k){const i=KI.get(k);if(i==null)return '';const b=blockOf(i);const a=BLK.get(b);BLKUSE.set(b,++useTick);return a?a[i-ST.bounds[b]]:null;}
+function trimBlocks(){if(BLK.size<=LZ.maxBlocks)return;const o=[...BLK.keys()].sort((x,y)=>(BLKUSE.get(x)||0)-(BLKUSE.get(y)||0));
+  while(BLK.size>LZ.maxBlocks&&o.length)BLK.delete(o.shift());}
+let TEXA=null;const texReady=gunzip(ST.tex).then(t=>{TEXA=JSON.parse(t);ST.tex='';});
+function texEl(k){const i=KI.get(k);const d=document.createElement('div');if(TEXA&&i!=null)d.innerHTML=TEXA[i];return d;}   // detached: never in the page
+function fbText(t,max){            // plain text of a template, TeX kept, the (+) marks of anchors left out (as in v7)
   let s='';const w=document.createTreeWalker(t,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode:n=>n.nodeType===1&&n.classList.contains('akp')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
   for(let n=w.nextNode();n&&s.length<max;n=w.nextNode()){if(n.nodeType===3)s+=n.nodeValue;else if(/^(LI|P|BR|DIV)$/.test(n.tagName))s+=' ';}
   return s.replace(/\s+/g,' ').trim();
 }
-function el(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
-function clone(nid,p){const t=tplOf[nid+'|'+p];const d=el('div');if(t)d.innerHTML=t.innerHTML;return d;}
-
+const RAW=new Map(),FBT=new Map();
+function rawOf(k){let v=RAW.get(k);if(v==null){v=TEXA?fbText(texEl(k),1e9):'';if(TEXA)RAW.set(k,v);}return v;}
+function fbTxt(k){let v=FBT.get(k);if(v==null){v=TEXA?fbText(texEl(k),260):'';if(TEXA)FBT.set(k,v);}return v;}
+function texOf(c){const t=c.getAttribute('data-tex');if(t==null)return c.textContent;return c.getAttribute('display')==='true'?'$$'+t+'$$':'$'+t+'$';}
+function plain(node){              // text of a line or a term, with each formula as its TeX source; the buttons left out
+  const c=node.cloneNode(true);c.querySelectorAll('.lp,.fb,.akp,.secall').forEach(x=>x.remove());
+  c.querySelectorAll('mjx-container').forEach(m=>m.replaceWith(document.createTextNode(texOf(m))));
+  return c.textContent.replace(/\s+/g,' ').trim();
+}
+// ---- rows ----
 function nodeRow(inst,nid,p,depth){
   const key=inst+'#'+p;let r=rows.get(key);
-  if(r&&r._raw&&LZ.ts.has(nid+'|'+p))r=null;      // v6: built before its template was typeset: build it again
-  if(!r){
-    r=el('div','row');const c=clone(nid,p);while(c.firstChild)r.appendChild(c.firstChild);
-    r.dataset.inst=inst;r.dataset.nid=nid;r.dataset.p=p;
-    const cl=N[nid].pc[p];if(cl)cl.split(' ').forEach(x=>x&&r.classList.add(x));
-    if(p===0&&N[nid].line.length){const b=el('button','lp','+');b.type='button';b.setAttribute('aria-label','Open the layer under this line');b.dataset.key=inst+'|L';r.appendChild(b);}
-    {const f=el('button','fb',FBSVG);f.type='button';f.title='Comment on this line';f.setAttribute('aria-label','Comment on this line');r.appendChild(f);}
-    r._raw=!LZ.ts.has(nid+'|'+p);rows.set(key,r);
-  }
-  r.classList.toggle('d0',depth===0);r.classList.toggle('dl',depth>0);
-  r.style.setProperty('--dd',Math.min(depth,12));
+  if(!r){r=el('div','row');r.dataset.inst=inst;r.dataset.nid=nid;r.dataset.p=p;r.dataset.loc=nid+' · ¶'+(p+1);r._tk=nid+'|'+p;r._filled=false;
+    const cl=N[nid].pc[p];if(cl)cl.split(' ').forEach(x=>x&&r.classList.add(x));rows.set(key,r);}
+  if(r._depth!==depth){r._depth=depth;r.classList.toggle('d0',depth===0);r.classList.toggle('dl',depth>0);r.style.setProperty('--dd',Math.min(depth,12));}
   return r;
 }
 function noteRow(inst,nid,depth){
-  const key=inst+'#n';let r=rows.get(key);if(r&&r._raw&&LZ.ts.has(nid+'|n'))r=null;
-  if(!r){r=el('div','row note');const c=clone(nid,'n');while(c.firstChild)r.appendChild(c.firstChild);r._raw=!LZ.ts.has(nid+'|n');rows.set(key,r);}
-  r.style.setProperty('--dd',Math.min(depth,12));return r;
+  const key=inst+'#n';let r=rows.get(key);
+  if(!r){r=el('div','row note');r.dataset.ninst=inst;r._tk=nid+'|n';r._filled=false;r._note=true;rows.set(key,r);}
+  if(r._depth!==depth){r._depth=depth;r.style.setProperty('--dd',Math.min(depth,12));}
+  return r;
 }
-function emit(nid,inst,depth,anc,out){
+const GLY={};document.querySelectorAll('#MJX-SVG-global-cache path[id]').forEach(p=>{GLY[p.id]=p.getAttribute('d');});
+function expand(h){                // each glyph drawn by its own path, as v7 drew it (MathJax's fontCache 'none'); no <use> shadow trees
+  return h.indexOf('<use')<0?h:h.replace(/<use ([^>]*?)href="#([^"]+)"([^>]*)><\/use>/g,(m,a,id,b)=>{if(GLY[id]==null)return m;const r=(a+b).trim();return '<path data-c="" d="'+GLY[id]+'"'+(r?' '+r:'')+'></path>';});
+}
+function fill(r){                  // put the typeset template into the row: only now does its content enter the DOM
+  if(r._filled||r._fixed)return true;const h=tsHTML(r._tk);if(h==null)return false;
+  r.innerHTML=expand(h);r._filled=true;
+  if(r._note)return true;
+  const nid=r.dataset.nid,p=+r.dataset.p;
+  if(p===0&&N[nid].line.length){const b=el('button','lp','+');b.type='button';b.setAttribute('aria-label','Open the layer under this line');b.dataset.key=r.dataset.inst+'|L';r.appendChild(b);r._lp=b;}
+  const f=el('button','fb',FBSVG);f.type='button';f.title='Comment on this line';f.setAttribute('aria-label','Comment on this line');r.appendChild(f);
+  r._aks=[...r.querySelectorAll('.ak')];r._akst=null;akApply(r);lpApply(r);return true;
+}
+function akApply(r){
+  if(!r._filled||!r._ctx||!r._aks)return;const n=N[r.dataset.nid],inst=r.dataset.inst,anc=r._ctx;
+  const st=r._aks.map(s=>{const k=+s.dataset.k,a=n.a[k],key=inst+'|a'+k,cyc=anc.has(a.t)||!N[a.t];return cyc?2:(open.has(key)?1:0);}).join('');
+  if(st===r._akst)return;r._akst=st;
+  r._aks.forEach((s,i)=>{const k=+s.dataset.k,key=inst+'|a'+k,v=+st[i],cyc=v===2,on=v===1;s.dataset.key=key;
+    s.classList.toggle('cyc',cyc);s.classList.toggle('on',on);const pp=s.querySelector('.akp');const t=on?'−':'+';if(pp&&pp.textContent!==t)pp.textContent=t;
+    s.title=cyc?'Already open above':(on?'Close this layer':'Open the layer for this term');});
+}
+function lpApply(r){const b=r._lp;if(!b)return;const on=open.has(r.dataset.inst+'|L');if(b._on===on)return;b._on=on;b.classList.toggle('on',on);b.textContent=on?'−':'+';b.setAttribute('aria-expanded',on);}
+function emit(nid,inst,depth,anc,out,notes){
   const n=N[nid];if(!n)return;
   const anc2=new Set(anc);anc2.add(nid);
   for(let p=0;p<n.np;p++){
-    const r=nodeRow(inst,nid,p,depth);r.classList.remove('lfirst','llast','nf');out.push(r);
-    if(p===0)out.push(noteRow(inst,nid,depth));
-    r.querySelectorAll('.ak').forEach(s=>{
-      const k=+s.dataset.k,a=n.a[k];const key=inst+'|a'+k;s.dataset.key=key;
-      const cyc=anc2.has(a.t)||!N[a.t];s.classList.toggle('cyc',cyc);
-      const on=!cyc&&open.has(key);s.classList.toggle('on',on);
-      const pp=s.querySelector('.akp');if(pp)pp.textContent=on?'−':'+';
-      s.title=cyc?'Already open above':(on?'Close this layer':'Open the layer for this term');
-    });
+    const r=nodeRow(inst,nid,p,depth);r._fl=0;r._ctx=anc2;out.push(r);
+    if(p===0&&notes)out.push(noteRow(inst,nid,depth));
+    akApply(r);
     n.a.forEach((a,k)=>{
       if(a.p!==p||anc2.has(a.t)||!N[a.t]||!open.has(inst+'|a'+k))return;
-      const s=out.length;emit(a.t,inst+'/a'+k+':'+a.t,depth+1,anc2,out);mark(out,s,inst+'|a'+k);
+      const s=out.length;emit(a.t,inst+'/a'+k+':'+a.t,depth+1,anc2,out,notes);mark(out,s,inst+'|a'+k);
     });
   }
-  const lb=rows.get(inst+'#0')&&rows.get(inst+'#0').querySelector(':scope>.lp');
-  if(lb){const on=open.has(inst+'|L');lb.classList.toggle('on',on);lb.textContent=on?'−':'+';lb.setAttribute('aria-expanded',on);}
-  if(open.has(inst+'|L')){const s=out.length;n.line.forEach(k=>emit(k,inst+'/'+k,depth+1,anc2,out));mark(out,s,inst+'|L');}
-  if(depth>0&&n.np){const first=rows.get(inst+'#0');if(first)first.classList.add('nf');}
+  const r0=rows.get(inst+'#0');if(r0)lpApply(r0);
+  if(open.has(inst+'|L')){const s=out.length;n.line.forEach(k=>emit(k,inst+'/'+k,depth+1,anc2,out,notes));mark(out,s,inst+'|L');}
+  if(depth>0&&n.np){const first=rows.get(inst+'#0');if(first)first._fl|=4;}
 }
 function mark(out,s,key){
-  const seg=out.slice(s).filter(r=>!r.classList.contains('note'));
-  if(seg.length){seg[0].classList.add('lfirst');seg[seg.length-1].classList.add('llast');}
+  const seg=out.slice(s).filter(r=>!r._note);
+  if(seg.length){seg[0]._fl|=1;seg[seg.length-1]._fl|=2;}
   if(key&&seg.length)segs.set(key,[seg[0],seg[seg.length-1]]);
 }
-function fixed(key,cls,html){let r=rows.get(key);if(!r){r=el('div','row d0 '+cls,html);rows.set(key,r);}return r;}
+function fixed(key,cls,html){let r=rows.get(key);if(!r){r=el('div','row d0 '+cls,html);r._fixed=true;r._filled=true;rows.set(key,r);}return r;}
+function secLabel(s){return (s.num?s.num+'. ':'')+esc(s.name);}
 function sequence(){
-  const out=[];segs=new Map();
+  const out=[],notes=document.body.classList.contains('notes');segs=new Map();
   out.push(fixed('@title','title',esc(M.title)));
   if(M.author)out.push(fixed('@author','author','<span class="by">By</span> <span class="nm">'+esc(M.author)+'</span>'));
-  if(FB.notice)out.push(fixed('@notice','notice',FB.notice));   // v7: copyright, license, version and where the current version is
+  if(FB.notice)out.push(fixed('@notice','notice',FB.notice));
+  if(V8.pdfNote)out.push(fixed('@pnote','pnote',V8.pdfNote));      // printed only: how to report a problem from paper
   out.push(fixed('@tochead','tochead','Contents'));
-  D.secs.forEach((s,i)=>{const r=fixed('@toc'+i,'toc'+(i===D.secs.length-1?' tocend':''),'<span class="tt">'+(s.num?s.num+'. ':'')+esc(s.name)+'</span><span class="tn"></span>');out.push(r);});
+  D.secs.forEach((s,i)=>{const r=fixed('@toc'+i,'toc'+(i===D.secs.length-1?' tocend':''),'<span class="tt" data-sec="'+i+'">'+secLabel(s)+'</span><span class="tn"></span>');out.push(r);});
   D.secs.forEach((s,i)=>{
-    const h=fixed('@sec'+i,s.level===1?'sec':'sub',(s.num?s.num+'. ':'')+'<b>'+esc(s.name)+'</b>');h.dataset.sec=i;out.push(h);
-    s.nodes.forEach(nid=>emit(nid,nid,0,new Set(),out));
+    const h=fixed('@sec'+i,s.level===1?'sec':'sub','<span>'+(s.num?s.num+'. ':'')+'<b>'+esc(s.name)+'</b></span><button type="button" class="secall" data-sec="'+i+'">Open everything in this section</button>');h.dataset.sec=i;out.push(h);
+    s.nodes.forEach(nid=>emit(nid,nid,0,new Set(),out,notes));
   });
+  for(const r of out)if(!r._fixed){const f=r._fl||0;
+    if(r._flA!==f){r._flA=f;r.classList.toggle('lfirst',!!(f&1));r.classList.toggle('llast',!!(f&2));r.classList.toggle('nf',!!(f&4));}}
   return out;
 }
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
-function newSheet(container,idx){
-  const pn=M.first+idx,odd=pn%2===1;
-  const sh=el('div','sheet '+(odd?'odd':'even'));
-  const rh=el('div','rh');
-  if(idx>0){rh.innerHTML=(odd?esc(M.running):esc(M.author))+'<span class="pn">'+pn+'</span>';}
-  sh.appendChild(rh);if(FB.footer){const ft=el('div','ft');ft.textContent=FB.footer;sh.appendChild(ft);}   // v7
-  const b=el('div','body');sh.appendChild(b);container.appendChild(sh);return b;
+function needTkeys(S){             // the templates of rows that a sequence with the open set S would show and that are not built
+  const out=[],notes=document.body.classList.contains('notes');S=S||open;
+  function walk(nid,inst,anc){const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
+    for(let p=0;p<n.np;p++){const r=rows.get(inst+'#'+p);if(!r||!r._filled)out.push(nid+'|'+p);
+      if(p===0&&notes){const q=rows.get(inst+'#n');if(!q||!q._filled)out.push(nid+'|n');}
+      n.a.forEach((a,k)=>{if(a.p!==p||anc2.has(a.t)||!N[a.t]||!S.has(inst+'|a'+k))return;walk(a.t,inst+'/a'+k+':'+a.t,anc2);});}
+    if(S.has(inst+'|L'))n.line.forEach(k=>walk(k,inst+'/'+k,anc2));}
+  D.secs.forEach(s=>s.nodes.forEach(nid=>walk(nid,nid,new Set())));
+  return out;
 }
-function paginate(focus){
+function reconcile(seq){           // make the page hold exactly seq, in order: insert what is new, remove what is closed
+  const want=new Set(seq);let cur=PG.firstChild;
+  for(const r of seq){
+    while(cur&&cur!==r&&!want.has(cur)){const nx=cur.nextSibling;cur.remove();cur=nx;}
+    if(cur===r){cur=cur.nextSibling;continue;}
+    fill(r);PG.insertBefore(r,cur);
+  }
+  while(cur){const nx=cur.nextSibling;cur.remove();cur=nx;}
+}
+function refresh(focus){
   let before=null;if(focus&&focus.isConnected)before=focus.getBoundingClientRect().top;
-  const seq=sequence();
-  const fresh=document.getElementById('pages');
-  // v6: rows before the first changed row (same element, same height) keep their sheets. The sheet that
-  // holds the row before the change, and the one before it, are laid out again, so every decision that a
-  // later row could change is made again, exactly as before.
-  const P=LZ.pg;let s=0;
-  if(LZ.reuse&&P&&P.scale===scale&&fresh.children.length===P.starts.length){
-    let d=0;const n=Math.min(seq.length,P.seq.length);
-    while(d<n&&seq[d]===P.seq[d]&&seq[d].isConnected&&seq[d].getBoundingClientRect().height===P.h[d])d++;
-    if(d>0)s=Math.max(0,P.sheetOf[d-1]-1);
-    while(s>0&&P.carried[s])s--;
-  }
-  const i0=s?P.starts[s]:0,starts=s?P.starts.slice(0,s):[],carried=s?P.carried.slice(0,s):[],sheetOf=s?P.sheetOf.slice(0,i0):[];
-  while(fresh.children.length>s)fresh.lastElementChild.remove();
-  let idx=s,body=newSheet(fresh,idx);starts.push(i0);carried.push(false);
-  const over=()=>body.scrollHeight>body.clientHeight;
-  for(let i=i0;i<seq.length;i++){
-    const r=seq[i];body.appendChild(r);
-    if(over()&&body.children.length>1){
-      body.removeChild(r);
-      // keep a heading with the row after it
-      const last=body.lastElementChild;
-      const carry=[];if(last&&(last.classList.contains('sec')||last.classList.contains('sub'))&&body.children.length>1){body.removeChild(last);carry.push(last);}
-      idx++;body=newSheet(fresh,idx);carry.forEach(c=>body.appendChild(c));body.appendChild(r);
-      starts.push(i-carry.length);carried.push(carry.length>0);if(carry.length)sheetOf[i-1]=idx;
-    }
-    sheetOf[i]=idx;
-  }
-  // contents: page numbers
-  D.secs.forEach((s,i)=>{const h=rows.get('@sec'+i),t=rows.get('@toc'+i);if(h&&t){const sh=h.closest('.sheet');const n=[...fresh.children].indexOf(sh);t.querySelector('.tn').textContent=M.first+n;}});
-  applyScale();
-  LZ.pg={seq:seq,h:seq.map(r=>r.getBoundingClientRect().height),scale:scale,starts:starts,carried:carried,sheetOf:sheetOf};
-  if(before!=null&&focus.isConnected){window.scrollBy(0,focus.getBoundingClientRect().top-before);}
-  if(LZ.discard)for(const [k,r] of rows)if(k[0]!=='@'&&!r.isConnected)rows.delete(k);   // v6: closed layers are rebuilt from the typeset templates
-}
-function applyScale(){
-  const p=document.getElementById('pages');
-  p.style.transform='scale('+scale+')';p.style.width=(8.5*96)+'px';
-  const h=p.scrollHeight;document.getElementById('stage').style.height=(h*scale+80)+'px';
-  p.style.marginLeft=Math.max(8,(document.documentElement.clientWidth-8.5*96*scale)/2)+'px';
+  const seq=sequence();bigMode(seq.length);noAnchor();seq.forEach(fill);reconcile(seq);
+  if(before!=null&&focus.isConnected)window.scrollBy(0,focus.getBoundingClientRect().top-before);
+  for(const [k,r] of rows)if(k[0]!=='@'&&!r.isConnected)rows.delete(k);   // closed layers are let go; reopening rebuilds them from the store
+  trimBlocks();secButtons();
   if(fbOpenFlag)fbPlace(false);
 }
-function fit(){scale=Math.max(.45,Math.min(1.6,(document.documentElement.clientWidth-40)/(8.5*96)));}
-document.addEventListener('click',e=>{
-  const b=e.target.closest('.lp');
-  if(b){const k=b.dataset.key,opening=!open.has(k),row=b.closest('.row'),rk=rowKey(row);toggle(k);
-    lzRun(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);paginate(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),'');});return;}
-  const a=e.target.closest('.ak');
-  if(a&&!a.classList.contains('cyc')&&a.dataset.key){const k=a.dataset.key,opening=!open.has(k),row=a.closest('.row'),rk=rowKey(row),w=akText(a);toggle(k);
-    lzRun(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);paginate(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),w);});return;}
-});
-function toggle(k){if(open.has(k))open.delete(k);else open.add(k);}
-function openAll(S){
-  S=S||open;S.clear();const seen=new Set();
+// a page with very many lines open: rows off screen are not laid out or painted (content-visibility), and the
+// browser keeps the line on screen still when rows above it are drawn for the first time (scroll anchoring)
+function bigMode(n){const on=n>(V8.bigRows||1500);if(on!==PG.classList.contains('big')){
+  // v8.1: rows already drawn keep their real height as the estimate, so that rows above the window do not shrink to the
+  // 40-pixel default when the mode starts (in v8 this moved the page by thousands of pixels on opening a large section)
+  if(on){const hs=[];for(const r of PG.children)if(r.dataset.inst!=null||r._note){const h=r.offsetHeight;if(h){const c=getComputedStyle(r);   // the content box: the estimate excludes padding and border
+      hs.push([r,h-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom)-parseFloat(c.borderTopWidth)-parseFloat(c.borderBottomWidth)]);}}
+    for(const [r,h] of hs)r.style.containIntrinsicSize='auto '+Math.max(0,h)+'px';}
+  PG.classList.toggle('big',on);document.documentElement.classList.toggle('anch',on);}}
+let naT=0;function noAnchor(){const h=document.documentElement;h.classList.add('noanchor');cancelAnimationFrame(naT);naT=requestAnimationFrame(()=>requestAnimationFrame(()=>h.classList.remove('noanchor')));}
+// ---- waiting for the store: only when a block is not unpacked yet ----
+const lzStatEl=document.getElementById('lzstat');
+function lzStat(t){if(t==null){lzStatEl.hidden=true;return;}lzStatEl.textContent=t;lzStatEl.hidden=false;}
+function lzBusy(){return LZ.busyN>0||!!LZ.job||!LZ.shown;}
+function lzIdle(){return lzBusy()?new Promise(r=>LZ.waiters.push(r)):Promise.resolve();}
+function lzWake(){if(lzBusy())return;lzStat(null);const w=LZ.waiters.splice(0);w.forEach(f=>f());}
+async function unpack(bs,label){
+  let i=0;const n=bs.length;
+  for(let j=0;j<n;j+=4){if(label&&n>4)lzStat(label(i,n));await Promise.all(bs.slice(j,j+4).map(loadBlock));i=Math.min(n,j+4);}
+}
+function withKeys(need,fn){        // need: false (nothing new is shown), or true: unpack what will be shown, then fn
+  if(!need){fn();return;}
+  const bs=blocksFor(needTkeys());if(!bs.length){fn();return;}
+  LZ.busyN++;lzStat('Unpacking…');
+  unpack(bs).then(()=>{LZ.busyN--;fn();setTimeout(lzWake,0);},e=>{LZ.busyN--;console.error(e);lzStat('Could not unpack this layer: '+e);});
+}
+function lzTopRow(){               // the first line under the bar, to keep it still while the page changes
+  const top=barBottom();let best=null;
+  // binary search over the page's rows by position
+  const ch=PG.children;let lo=0,hi=ch.length-1;
+  while(lo<hi){const m=(lo+hi)>>1;if(ch[m].getBoundingClientRect().bottom<=top)lo=m+1;else hi=m;}
+  for(let i=lo;i<ch.length&&i<lo+50;i++){const r=ch[i];if(r.dataset.inst==null)continue;const b=r.getBoundingClientRect();if(b.height&&b.bottom>top){best=r;break;}}
+  return best;
+}
+// ---- opening everything in a section (v8), in slices, with the progress shown ----
+function openAll(S,secs,seen){     // as v7's Open every layer, over the given sections; a shared step opens only where it first appears
+  seen=seen||new Set();
   function go(nid,inst,anc){
     const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
     n.a.forEach((a,k)=>{
@@ -872,101 +1012,108 @@ function openAll(S){
     });
     if(n.line.length){S.add(inst+'|L');n.line.forEach(k=>go(k,inst+'/'+k,anc2));}
   }
-  D.secs.forEach(s=>s.nodes.forEach(nid=>go(nid,nid,new Set())));
+  (secs||D.secs.map((_,i)=>i)).forEach(i=>D.secs[i].nodes.forEach(nid=>go(nid,nid,new Set())));
+  return S;
 }
-const kidsOf={};
-// ---- lighter page (generator v7): typeset each layer only when it is first shown ----
-const LZ={ready:false,failed:false,shown:false,laid:false,ts:new Set(),busyN:0,waiters:[],job:null,q:Promise.resolve(),inflight:0,discard:true,reuse:true,pg:null,SYNCMAX:600};
-const RAW=new Map();               // template key -> its plain text with the TeX source, read before the template is typeset
-function rawOf(k){let v=RAW.get(k);if(v==null){const t=tplOf[k];v=(t&&!LZ.ts.has(k))?fbText(t,1e9):'';RAW.set(k,v);}return v;}
-const lzStatEl=document.getElementById('lzstat');
-function lzStat(t){if(t==null){lzStatEl.hidden=true;return;}lzStatEl.textContent=t;lzStatEl.hidden=false;}
-function lzBusy(){return LZ.busyN>0||!!LZ.job||(!LZ.shown&&!LZ.failed);}
-function lzIdle(){return lzBusy()?new Promise(r=>LZ.waiters.push(r)):Promise.resolve();}
-function lzWake(){if(lzBusy())return;lzStat(null);const w=LZ.waiters.splice(0);w.forEach(f=>f());}
-function walkKeys(nid,inst,anc,out,notes,S){        // the templates a sequence() with the open set S would show, as emit walks them
-  const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
-  for(let p=0;p<n.np;p++){out.push(nid+'|'+p);if(p===0&&notes)out.push(nid+'|n');
-    n.a.forEach((a,k)=>{if(a.p!==p||anc2.has(a.t)||!N[a.t]||!S.has(inst+'|a'+k))return;walkKeys(a.t,inst+'/a'+k+':'+a.t,anc2,out,notes,S);});}
-  if(S.has(inst+'|L'))n.line.forEach(k=>walkKeys(k,inst+'/'+k,anc2,out,notes,S));
-}
-function lzNeed(S){const out=[],notes=document.body.classList.contains('notes'),seen=new Set();
-  D.secs.forEach(s=>s.nodes.forEach(nid=>walkKeys(nid,nid,new Set(),out,notes,S||open)));
-  return out.filter(k=>!LZ.ts.has(k)&&!seen.has(k)&&(seen.add(k),true));}
-function lzEls(keys){const els=[];for(const k of keys){const t=tplOf[k];if(t&&!LZ.ts.has(k)){rawOf(k);els.push(t);}}return els;}
-function lzDone(keys){keys.forEach(k=>{LZ.ts.add(k);const t=tplOf[k];if(t)t.classList.add('ts');});}   // a typeset template is only copied from: take it out of the layout
-function lzSync(keys){             // typeset now, in this event; false if MathJax must first load an extension (then use lzAsync)
-  if(!LZ.ready||LZ.inflight)return false;const els=lzEls(keys);if(!els.length){lzDone(keys);return true;}
-  try{MathJax.typeset(els);}catch(e){try{MathJax.typesetClear(els);}catch(_){}return false;}
-  try{MathJax.typesetClear(els);}catch(_){}          // MathJax's own records of these formulas are not needed again: let them go
-  lzDone(keys);return true;
-}
-function lzAsync(keys){            // through one queue, so MathJax never runs twice at once
-  const p=LZ.q.then(()=>{const els=lzEls(keys);if(!els.length){lzDone(keys);return;}LZ.inflight++;
-    return MathJax.typesetPromise(els).then(()=>{try{MathJax.typesetClear(els);}catch(_){}lzDone(keys);},e=>{console.error(e);lzDone(keys);}).then(()=>{LZ.inflight--;});});
-  LZ.q=p.catch(()=>{});return p;
-}
-function lzPause(){return new Promise(r=>setTimeout(r,0));}
-async function lzBatches(keys,label,tok){  // in slices of about 40 ms, with the progress shown; false if cancelled
-  const todo=keys.filter(k=>!LZ.ts.has(k)),n=todo.length;let i=0,m=8;
-  LZ.busyN++;
-  try{
-    while(i<n){if(tok&&tok.cancel)return false;
-      lzStat(label(i,n));await lzPause();if(tok&&tok.cancel)return false;
-      const chunk=todo.slice(i,i+m),t0=performance.now();
-      if(!lzSync(chunk))await lzAsync(chunk);
-      i+=chunk.length;const dt=performance.now()-t0;m=Math.max(2,Math.min(200,Math.round(m*(dt>0?40/dt:2))));
-    }
-    return true;
-  }finally{LZ.busyN--;setTimeout(lzWake,0);}
-}
-function lzPct(i,n){return n?Math.floor(100*i/n)+'%':'';}
-function lzRun(need,fn){           // need: false (nothing new is shown), or true: typeset what is shown, then fn
-  if(!need||!LZ.ready){fn();return;}
-  const keys=lzNeed();if(!keys.length){fn();return;}
-  if(keys.length<=LZ.SYNCMAX&&lzSync(keys)){fn();return;}
-  lzBatches(keys,(i,n)=>'Typesetting… '+i+' of '+n+' paragraphs').then(()=>fn());
-}
-function lzTopRow(){               // the first line under the bar, to keep it still while the pages are laid out again
-  const top=barBottom();let best=null;
-  for(const sh of document.getElementById('pages').children){const b=sh.getBoundingClientRect();if(b.bottom<top)continue;
-    for(const r of sh.querySelectorAll('.row[data-inst]')){const rb=r.getBoundingClientRect();if(rb.height&&rb.bottom>top){best=r;break;}}if(best)break;}
-  return best;
-}
-function lzShow(){if(LZ.shown)return;LZ.shown=true;document.body.classList.add('lzshow');document.body.dataset.ready='1';setTimeout(sIndexSoon,50);lzWake();}
-function lzStart(){
-  if(window.__mathFailed){lzFail();return;}
-  if(LZ.ready)return;
-  lzStat('Loading the formulas…');
-  LZ.timer=setTimeout(()=>{if(!LZ.shown){lzShow();lzStat('The formulas are still loading…');}},30000);   // a slow network: show the TeX source meanwhile
-}
-function lzFail(){LZ.failed=true;clearTimeout(LZ.timer);if(LZ.laid)lzShow();lzStat(null);lzWake();}
-window.__mathFail=()=>{if(LZ.laid)lzFail();else LZ.failed=true;};
-window.__mathReady=()=>{
-  LZ.ready=true;
-  const go=()=>{const keys=lzNeed();
-    lzBatches(keys,(i,n)=>'Typesetting… '+lzPct(i,n)).then(()=>{const r=LZ.shown?lzTopRow():null;paginate(r);clearTimeout(LZ.timer);lzShow();document.body.dataset.math='ready';});};
-  if(LZ.laid)go();else{const w=setInterval(()=>{if(LZ.laid){clearInterval(w);go();}},20);}
-};
+const SECK={};
+function secKeys(i){if(!SECK[i])SECK[i]=[...openAll(new Set(),[i])];return SECK[i];}
+function secOpen(i){const K=secKeys(i);return K.length>0&&K.every(k=>open.has(k));}
+function secButtons(){document.querySelectorAll('#pages .secall').forEach(b=>{const i=+b.dataset.sec,K=secKeys(i);
+  const on=secOpen(i),busy=LZ.job&&LZ.job.sec===i,t=!K.length?'Nothing to open in this section':(busy?'Stop opening':(on?'Close everything in this section':'Open everything in this section'));
+  if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',on||!!busy);b.disabled=!K.length;});}
 function lzCancel(){if(LZ.job){LZ.job.cancel=true;LZ.job=null;setTimeout(lzWake,0);}}
-function lzOpenAll(){
-  lzCancel();
-  if(!LZ.ready){openAll();paginate();return;}
-  const S=new Set();openAll(S);const keys=lzNeed(S),tok=LZ.job={cancel:false};
-  lzBatches(keys,(i,n)=>'Opening every layer: typesetting '+i.toLocaleString('en-US')+' of '+n.toLocaleString('en-US')+' paragraphs ('+lzPct(i,n)+')',tok).then(ok=>{
-    if(!ok||LZ.job!==tok)return;lzStat('Opening every layer: laying out the pages…');
-    setTimeout(()=>{if(LZ.job!==tok)return;open.clear();S.forEach(k=>open.add(k));const r=lzTopRow();paginate(r);LZ.job=null;lzWake();},30);});
+function pause(){return new Promise(r=>setTimeout(r,0));}
+async function progressive(seq,tok,label,budget){  // reconcile in slices of about budget ms; the line under the bar stays still
+  const want=new Set(seq);let cur=PG.firstChild,i=0;const n=seq.length;
+  // v8.1: the line under the bar is kept still across slices too, not only within a slice: rows drawn for the first time
+  // between slices (in the many-lines mode) change height, and v8 let the page drift by that much. If the reader scrolls
+  // (the scroll position is not where the last correction left it), the line under the bar is chosen again.
+  const anc={r:lzTopRow(),y:0,sy:0};if(anc.r)anc.y=anc.r.getBoundingClientRect().top;
+  const hold=()=>{if(anc.r&&anc.r.isConnected){const d=anc.r.getBoundingClientRect().top-anc.y;if(Math.abs(d)>.5)window.scrollBy(0,d);}anc.sy=window.scrollY;};
+  const again=()=>{if(!anc.r||!anc.r.isConnected||Math.abs(window.scrollY-anc.sy)>1){anc.r=lzTopRow();anc.y=anc.r?anc.r.getBoundingClientRect().top:0;anc.sy=window.scrollY;}else hold();};
+  noAnchor();bigMode(n);hold();
+  while(i<n){noAnchor();
+    if(tok.cancel)return false;
+    again();
+    const t0=performance.now();
+    const P=LZ.prof;
+    while(i<n&&performance.now()-t0<budget){
+      const r=seq[i++];
+      while(cur&&cur!==r&&!want.has(cur)){const nx=cur.nextSibling;cur.remove();cur=nx;}
+      if(cur===r){cur=cur.nextSibling;continue;}
+      const a=performance.now();fill(r);const b=performance.now();PG.insertBefore(r,cur);P.fill+=b-a;P.ins+=performance.now()-b;P.n++;
+    }
+    const c=performance.now();
+    hold();
+    lzStat(label(i,n));if(tok.onProgress)tok.onProgress(i,n);
+    const d0=performance.now();P.keep+=d0-c;
+    await pause();P.yield+=performance.now()-d0;P.slices++;
+  }
+  while(cur){const nx=cur.nextSibling;cur.remove();cur=nx;}
+  noAnchor();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(!tok.cancel)again();   // the last rows drawn
+  return true;
 }
-function lzFinishNow(){            // before printing: whatever is shown is typeset now, and the pages laid out
-  if(!LZ.ready)return;const keys=lzNeed();if(!keys.length)return;
-  if(lzSync(keys))paginate(lzTopRow());
+function fmt(x){return x.toLocaleString('en-US');}
+function pct(i,n){return n?Math.floor(100*i/n)+'%':'100%';}
+async function openKeys(K,name,sec,onProgress){   // add K to the open set and show it progressively; resolves true when done
+  lzCancel();const tok=LZ.job={cancel:false,sec:sec,onProgress:onProgress};secButtons();
+  K.forEach(k=>open.add(k));
+  const bs=blocksFor(needTkeys());
+  await unpack(bs,(i,n)=>name+': unpacking the formulas, block '+fmt(i)+' of '+fmt(n)+' ('+pct(i,n)+')');
+  if(tok.cancel)return false;
+  const seq=sequence();let todo=0;for(const r of seq)if(!r.isConnected)todo++;
+  const ok=await progressive(seq,tok,(i,n)=>name+': '+fmt(Math.min(i,n))+' of '+fmt(n)+' lines placed ('+pct(i,n)+')',seq.length>2000?220:60);
+  if(LZ.job===tok)LZ.job=null;
+  if(ok)refresh(lzTopRow());else refresh(lzTopRow());
+  secButtons();setTimeout(lzWake,0);return ok;
 }
-window.__lazy={busy:lzBusy,idle:lzIdle,typeset:LZ.ts,need:lzNeed,cfg:LZ,raw:rawOf};
-// ---- find in every layer (generator v7) ----
+function secToggle(i){
+  const s=D.secs[i],name='Section '+(s.num||s.name);
+  if(LZ.job&&LZ.job.sec===i){lzCancel();refresh(lzTopRow());secButtons();return;}
+  const n=NAV.stack.length,top=n?NAV.stack[n-1]:null;
+  if(secOpen(i)){
+    if(top&&top.sec===i&&top.all){navGo(n-1);return;}   // v8.1: closing what the last step opened is the same as Back
+    navClear();secKeys(i).forEach(k=>open.delete(k));refresh(rows.get('@sec'+i));return;}
+  // v8.1: opening a section is a step on the Back stack, as a jump is (navigation v4: history state, depth counted)
+  const h=rows.get('@sec'+i),K=secKeys(i),ks=K.filter(k=>!open.has(k)),y=h&&h.isConnected?h.getBoundingClientRect().top:barBottom()+16;
+  const lab=name+': opened everything';
+  const entry={from:'@sec'+i,y:y,label:lab,html:esc(lab),to:'@sec'+i,toY:y,k:null,ks:ks,sec:i,all:ks.length===K.length};
+  hist(()=>{if(!ours(history.state))history.replaceState(navState(NAV.stack.length),'');history.scrollRestoration='manual';});
+  NAV.stack.push(entry);NAV.fwd=[];hist(()=>history.pushState(navState(NAV.stack.length),''));navShow();
+  openKeys(K,'Opening everything in '+name,i);
+}
+// ---- clicks ----
+document.addEventListener('click',e=>{
+  const sb=e.target.closest('.secall');if(sb&&sb.closest('#pages')){e.preventDefault();secToggle(+sb.dataset.sec);return;}
+  const tt=e.target.closest('.row.toc .tt');if(tt){const h=rows.get('@sec'+tt.dataset.sec);if(h&&h.isConnected)smoothTo(window.scrollY+h.getBoundingClientRect().top-barBottom()-8,()=>flash(h));return;}
+  const b=e.target.closest('.lp');
+  if(b){const k=b.dataset.key,opening=!open.has(k),row=b.closest('.row'),rk=rowKey(row);toggle(k);
+    withKeys(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);refresh(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),'');});return;}
+  const a=e.target.closest('.ak');
+  if(a&&!a.classList.contains('cyc')&&a.dataset.key){const k=a.dataset.key,opening=!open.has(k),row=a.closest('.row'),rk=rowKey(row),w=labCopy(a);toggle(k);
+    withKeys(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);refresh(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),w);});return;}
+});
+function toggle(k){if(open.has(k))open.delete(k);else open.add(k);}
+// ---- copying: a formula copies as its TeX source ----
+document.addEventListener('copy',e=>{
+  const sel=window.getSelection();if(!sel||!sel.rangeCount)return;const rg=sel.getRangeAt(0);
+  if(!PG.contains(rg.commonAncestorContainer))return;
+  const box=document.createElement('div');box.appendChild(rg.cloneContents());
+  if(!box.querySelector('mjx-container,svg,.lp,.fb'))return;
+  // a selection that starts or ends inside a formula takes the whole formula
+  const whole=n=>{const m=n&&(n.nodeType===1?n:n.parentElement);return m&&m.closest('mjx-container');};
+  box.querySelectorAll('mjx-container').forEach(m=>m.replaceWith(document.createTextNode(texOf(m))));
+  box.querySelectorAll('svg').forEach(s=>{const m=whole(rg.startContainer)||whole(rg.endContainer);s.replaceWith(document.createTextNode(m?texOf(m):''));});
+  box.querySelectorAll('.lp,.fb,.akp,.secall').forEach(x=>x.remove());
+  box.querySelectorAll('.row').forEach(r=>r.appendChild(document.createTextNode('\n\n')));
+  e.clipboardData.setData('text/plain',box.textContent.replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim());e.preventDefault();
+});
+window.__lazy={get:async k=>{await unpack(blocksFor([k]));return expand(tsHTML(k));},busy:lzBusy,idle:lzIdle,need:needTkeys,cfg:LZ,raw:rawOf,blocks:BLK,store:ST,texReady:texReady,tex:k=>{const i=KI.get(k);return TEXA?TEXA[i]:null;}};
+// ---- find in every layer (as in v7) ----
 const SR={idx:null,hits:[],cur:-1,q:'',marks:[],tmr:0,build:null};
 const sq=document.getElementById('sq'),sCount=document.getElementById('scount');
 const SGK={'α':'alpha','β':'beta','γ':'gamma','δ':'delta','ε':'epsilon','ζ':'zeta','η':'eta','θ':'theta','ι':'iota','κ':'kappa','λ':'lambda','μ':'mu','ν':'nu','ξ':'xi','π':'pi','ρ':'rho','σ':'sigma','τ':'tau','φ':'phi','ϕ':'phi','χ':'chi','ψ':'psi','ω':'omega','Γ':'Gamma','Δ':'Delta','Θ':'Theta','Λ':'Lambda','Ξ':'Xi','Π':'Pi','Σ':'Sigma','Φ':'Phi','Ψ':'Psi','Ω':'Omega'};
-function sPaths(){                 // for every node, one way to reach it: the layers to open, top first; the tree of steps first, then links
+function sPaths(){
   const P={},q=[];
   D.secs.forEach((s,si)=>s.nodes.forEach((nid,ni)=>{if(!P[nid]){P[nid]={inst:nid,keys:[],ord:[si,ni]};q.push(nid);}}));
   const edges=(nid,tree)=>{const n=N[nid],out=[];if(!n)return out;
@@ -978,25 +1125,27 @@ function sPaths(){                 // for every node, one way to reach it: the l
   return P;
 }
 function sCmp(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
-function sIndex(){                 // once: every paragraph of every node, in reading order, with its text in lower case
+function sIndex(){
   if(SR.idx)return SR.idx;const P=sPaths(),idx=[];
   Object.keys(N).forEach(nid=>{const pp=P[nid];if(!pp)return;for(let p=0;p<N[nid].np;p++){const t=rawOf(nid+'|'+p);if(t)idx.push({nid,p,inst:pp.inst,keys:pp.keys,ord:pp.ord.concat([p,-1]),low:t.toLowerCase()});}});
   idx.sort((a,b)=>sCmp(a.ord,b.ord));SR.idx=idx;SR.paths=P;return idx;
 }
-function sIndexSoon(){            // after the first paint, in small slices, so the page stays responsive
-  if(SR.idx||SR.build)return;const keys=Object.keys(tplOf).filter(k=>!/\|n$/.test(k));let i=0;
-  SR.build=1;(function step(){const t0=performance.now();while(i<keys.length&&performance.now()-t0<12)rawOf(keys[i++]);
-    if(i<keys.length)setTimeout(step,15);else{sIndex();if(SR.q)sRun(true);}})();
+function sIndexSoon(){
+  if(SR.idx||SR.build)return;SR.build=1;
+  texReady.then(()=>{const keys=ST.keys.filter(k=>!/\|n$/.test(k));let i=0;
+    (function step(){const t0=performance.now();while(i<keys.length&&performance.now()-t0<12)rawOf(keys[i++]);
+      if(i<keys.length)setTimeout(step,15);else{sIndex();if(SR.q)sRun(true);}})();});
 }
 function sTerms(q){return q.trim().split(/\s+/).filter(Boolean).map(w=>Array.from(w).map(c=>SGK[c]||c).join('').toLowerCase());}
 function sRun(keep){
   const q=sq.value;SR.q=q;const ts=sTerms(q);const prev=keep&&SR.cur>=0?SR.hits[SR.cur]:null;
+  if(ts.length&&!TEXA){texReady.then(()=>sRun(keep));return;}
   SR.hits=ts.length?sIndex().filter(e=>ts.every(t=>e.low.indexOf(t)>=0)):[];SR.cur=prev?SR.hits.indexOf(prev):-1;sShow();
 }
 function sShow(){const n=SR.hits.length;
   sCount.textContent=!SR.q.trim()?'':(n===0?'no match':(SR.cur>=0?(SR.cur+1)+' of '+n:n+(n===1?' place':' places')));}
 function sClearMarks(){SR.marks.forEach(m=>{const p=m.parentNode;if(!p)return;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize();});SR.marks=[];}
-function sMark(r,ts){              // mark the matched words in the line's text (not inside formulas, not in the buttons)
+function sMark(r,ts){
   const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('mjx-container,svg,.lp,.fb,.akp,mark')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
   const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
   for(const n of nodes){const low=n.nodeValue.toLowerCase(),rs=[];
@@ -1005,19 +1154,20 @@ function sMark(r,ts){              // mark the matched words in the line's text 
     for(let j=keep.length-1;j>=0;j--){const [a,b]=keep[j];const mid=n.splitText(a);mid.splitText(b-a);const mk=document.createElement('mark');mk.className='hit';mid.replaceWith(mk);mk.appendChild(mid);SR.marks.push(mk);}}
 }
 function sGo(i){
+  if(!TEXA){texReady.then(()=>sGo(i));return;}
   if(sq.value!==SR.q)sRun(false);const n=SR.hits.length;if(!n){sShow();return;}
   SR.cur=((i%n)+n)%n;const h=SR.hits[SR.cur];sShow();sClearMarks();
   const from=lzTopRow(),fromKey=rowKey(from),fromY=from?from.getBoundingClientRect().top:0;
   const ks=h.keys.filter(k=>!open.has(k));ks.forEach(k=>open.add(k));
-  lzRun(ks.length>0,()=>{
-    if(ks.length)paginate(fromKey?findRow(fromKey):null);
+  withKeys(ks.length>0,()=>{
+    if(ks.length)refresh(fromKey?findRow(fromKey):null);
     const r=rows.get(h.inst+'#'+h.p);if(!r||!r.isConnected)return;
     sMark(r,sTerms(SR.q));
     const fr=fromKey?findRow(fromKey):null;
-    const entry={from:fromKey,y:fr?fr.getBoundingClientRect().top:fromY,label:'Search: '+(SR.q.length>40?SR.q.slice(0,39)+'…':SR.q),to:rowKey(r),toY:barBottom()+16,k:null,ks:ks};
+    const entry={from:fromKey,y:fr?fr.getBoundingClientRect().top:fromY,label:'Search: '+clipTxt(txs(SR.q),40),to:rowKey(r),toY:barBottom()+16,k:null,ks:ks};
     hist(()=>{if(!ours(history.state))history.replaceState(navState(NAV.stack.length),'');history.scrollRestoration='manual';});
     NAV.stack.push(entry);NAV.fwd=[];hist(()=>history.pushState(navState(NAV.stack.length),''));navShow();
-    smoothTo(window.scrollY+r.getBoundingClientRect().top-entry.toY,()=>flash(findRow(entry.to)));
+    smoothToRow(entry.to,entry.toY,()=>flash(findRow(entry.to)));
   });
 }
 sq.addEventListener('input',()=>{clearTimeout(SR.tmr);SR.tmr=setTimeout(()=>sRun(false),150);});
@@ -1029,39 +1179,126 @@ document.getElementById('snext').onclick=()=>sGo(SR.cur+1);
 document.getElementById('sprev').onclick=()=>sGo(SR.cur-1);
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))){e.preventDefault();sq.focus();sq.select();}});
 window.__search={run:q=>{sq.value=q;sRun(false);return SR.hits.map(h=>h.inst+'#'+h.p);},go:sGo,state:SR,index:sIndex};
-
-function isKid(p,c){return (kidsOf[p]||[]).indexOf(c)>=0;}
-document.getElementById('all').onclick=()=>{navClear();lzOpenAll();};
-document.getElementById('none').onclick=()=>{navClear();lzCancel();open.clear();paginate();};
-document.getElementById('notes').onclick=e=>{const on=document.body.classList.toggle('notes');e.target.textContent='Author notes: '+(on?'shown':'hidden');lzRun(on,()=>paginate(lzTopRow()));};
-document.getElementById('zi').onclick=()=>{scale=Math.min(2.2,scale+.1);applyScale();};
-document.getElementById('zo').onclick=()=>{scale=Math.max(.4,scale-.1);applyScale();};
-document.getElementById('pr').onclick=()=>{lzIdle().then(()=>window.print());};    // v6: wait for typesetting still under way
-window.addEventListener('beforeprint',()=>lzFinishNow());                              // v6: the browser's own Print (Command-P)
-window.addEventListener('resize',()=>applyScale());
-@@KIDS@@
-// ---- navigation (v2): jump to opened text, highlight it, and come back ----
+// ---- the bar ----
+let Z=1;
+function setZoom(z){const top=lzTopRow(),y=top?top.getBoundingClientRect().top:0;Z=Math.round(z*100)/100;document.documentElement.style.setProperty('--z',Z);
+  if(top&&top.isConnected)window.scrollBy(0,top.getBoundingClientRect().top-y);if(fbOpenFlag)fbPlace(false);}
+document.getElementById('none').onclick=()=>{navClear();lzCancel();open.clear();refresh(lzTopRow());};
+document.getElementById('notes').onclick=e=>{const on=document.body.classList.toggle('notes');e.target.textContent='Author notes: '+(on?'shown':'hidden');withKeys(on,()=>refresh(lzTopRow()));};
+document.getElementById('zi').onclick=()=>setZoom(Math.min(2.2,Z+.1));
+document.getElementById('zo').onclick=()=>setZoom(Math.max(.6,Z-.1));
+document.getElementById('pr').onclick=()=>{lzIdle().then(()=>{      // v8: with very many lines open, a browser may fail to print; offer the ready-made PDF
+  const pl=document.getElementById('pdflink');
+  if(PG.classList.contains('big')&&pl){const n=PG.querySelectorAll('.row[data-inst]').length;
+    if(confirm('Very many lines are open ('+n.toLocaleString('en-US')+'). A browser may fail to print this much at once.\n\nOK: open the ready-made PDF of the whole document with every layer open.\nCancel: print what is open anyway.')){window.open(pl.href,'_blank','noopener');return;}}
+  window.print();});};
+window.addEventListener('resize',()=>{if(fbOpenFlag)fbPlace(false);});
+// ---- navigation (v2 to v4): jump to opened text, highlight it, and come back ----
 const NAV={stack:[],fwd:[],sid:Math.random().toString(36).slice(2),gen:0,tok:0};
 const barBack=document.getElementById('barback'),navBox=document.getElementById('nav'),navBack=document.getElementById('navback'),navStart=document.getElementById('navstart'),navLab=document.getElementById('navlab');
 function rowKey(r){return r&&r.dataset.inst!=null?r.dataset.inst+'#'+r.dataset.p:null;}
-function findRow(key){              // by data key; if that row is gone (its layer closed), the nearest line above it that is shown
+function findRow(key){
   if(!key)return null;
+  if(key[0]==='@'){const r=rows.get(key);return r&&r.isConnected?r:null;}   // v8.1: a section heading (Back after Open everything)
   let inst=key.slice(0,key.lastIndexOf('#')),p=key.slice(key.lastIndexOf('#')+1);
   for(;;){const r=rows.get(inst+'#'+p);if(r&&r.isConnected)return r;
     const i=inst.lastIndexOf('/');if(i<0)return null;inst=inst.slice(0,i);p='0';}
 }
 function segNid(s){const i=s.indexOf(':');return /^a\d+:/.test(s)?s.slice(i+1):s;}
-function thOf(nid){const t=tplOf[nid+'|0'],s=t&&t.querySelector('.th');return s?s.textContent.trim():'';}
-function stepLabel(inst){
+const THC=new Map();
+function thOf(nid){if(THC.has(nid))return THC.get(nid);if(!TEXA)return '';const s=texEl(nid+'|0').querySelector('.th');const v=s?s.textContent.trim():'';THC.set(nid,v);return v;}
+function stepLabel(inst){          // v8.1: {txt, html}: the plain-text label (tooltip) and the typeset one (the box)
   const parts=inst.split('/');
-  for(let i=parts.length-1;i>=0;i--){const th=thOf(segNid(parts[i]));if(th)return (i===parts.length-1?'':'in ')+th;}
-  return startWords(rows.get(inst+'#0'))||segNid(parts[parts.length-1]);
+  for(let i=parts.length-1;i>=0;i--){const th=thOf(segNid(parts[i]));if(th){const t=(i===parts.length-1?'':'in ')+noTeX(th);return {txt:t,html:esc(t)};}}
+  const r=rows.get(inst+'#0');
+  if(r&&r.isConnected){const c=labCopy(r),p=labTxt(c);if(p){const w=p.split(' '),n=w.slice(0,7).join(' ').length,more=w.length>7;
+    return {txt:w.slice(0,7).join(' ')+(more?' …':''),html:labHTML(c,n,more?' …':'')};}}
+  const s=segNid(parts[parts.length-1]);return {txt:s,html:esc(s)};
 }
-function startWords(r){             // the first words of a line, for a step with no theorem label
-  if(!r)return '';const c=r.cloneNode(true);c.querySelectorAll('.lp,.fb,.akp,svg').forEach(x=>x.remove());
-  const w=c.textContent.replace(/\s+/g,' ').trim().split(' ');return w.slice(0,7).join(' ')+(w.length>7?' …':'');
+// ---- v8.1: TeX turned into readable characters, for the plain-text labels and tooltips ----
+const TXC={alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ϵ',varepsilon:'ε',zeta:'ζ',eta:'η',theta:'θ',vartheta:'ϑ',iota:'ι',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',pi:'π',varpi:'ϖ',rho:'ρ',varrho:'ϱ',sigma:'σ',varsigma:'ς',tau:'τ',upsilon:'υ',phi:'ϕ',varphi:'φ',chi:'χ',psi:'ψ',omega:'ω',digamma:'ϝ',
+  Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Upsilon:'Υ',Phi:'Φ',Psi:'Ψ',Omega:'Ω',ell:'ℓ',jmath:'ȷ',imath:'ı',aleph:'ℵ',wp:'℘',partial:'∂',infty:'∞',emptyset:'∅',varnothing:'∅',nabla:'∇',hbar:'ℏ',Re:'ℜ',Im:'ℑ',
+  in:'∈',notin:'∉',ni:'∋',le:'≤',leq:'≤',ge:'≥',geq:'≥',ne:'≠',neq:'≠',ll:'≪',gg:'≫',equiv:'≡',cong:'≅',sim:'∼',simeq:'≃',approx:'≈',asymp:'≍',propto:'∝',
+  subseteq:'⊆',subset:'⊂',subsetneq:'⊊',supseteq:'⊇',supset:'⊃',cap:'∩',cup:'∪',sqcup:'⊔',bigsqcup:'⊔',bigcup:'⋃',bigcap:'⋂',setminus:'∖',backslash:'∖',
+  times:'×',cdot:'·',circ:'∘',star:'⋆',ast:'∗',otimes:'⊗',bigotimes:'⊗',oplus:'⊕',bigoplus:'⊕',boxtimes:'⊠',pm:'±',mp:'∓',div:'÷',wedge:'∧',vee:'∨',neg:'¬',lnot:'¬',
+  to:'→',rightarrow:'→',mapsto:'↦',longmapsto:'⟼',longrightarrow:'⟶',leftarrow:'←',gets:'←',Rightarrow:'⇒',Leftarrow:'⇐',Leftrightarrow:'⇔',iff:'⟺',implies:'⟹',uparrow:'↑',downarrow:'↓',hookrightarrow:'↪',
+  sum:'Σ',prod:'Π',coprod:'∐',int:'∫',oint:'∮',langle:'⟨',rangle:'⟩',lfloor:'⌊',rfloor:'⌋',lceil:'⌈',rceil:'⌉',lvert:'|',rvert:'|',vert:'|',Vert:'‖',lVert:'‖',rVert:'‖',mid:'|',nmid:'∤',parallel:'∥',perp:'⊥',top:'⊤',bot:'⊥',
+  forall:'∀',exists:'∃',square:'□',Box:'□',sharp:'♯',flat:'♭',natural:'♮',dagger:'†',ddagger:'‡',bullet:'•',prime:'′',dots:'…',ldots:'…',cdots:'⋯',vdots:'⋮',ddots:'⋱',
+  log:'log',ln:'ln',det:'det',exp:'exp',dim:'dim',deg:'deg',ker:'ker',max:'max',min:'min',gcd:'gcd',inf:'inf',sup:'sup',lim:'lim',sin:'sin',cos:'cos',tan:'tan',arg:'arg',Res:'Res',
+  bmod:' mod ',quad:' ',qquad:' ',',':' ',';':' ',':':' ',' ':' ','!':'','|':'‖','{':'{','}':'}','#':'#','%':'%','&':'&','_':'_','$':'',"\\":' '};
+const TXDROP=new Set(['left','right','bigl','bigr','Bigl','Bigr','biggl','biggr','Biggl','Biggr','big','Big','bigg','Bigg','middle','displaystyle','textstyle','scriptstyle','limits','nolimits','not','nonumber','notag','label']);
+const TXFONT=new Set(['mathrm','mathsf','mathbf','mathit','mathtt','boldsymbol','bm','text','textrm','textit','textbf','textsf','texttt','operatorname','mathbin','mathrel','mathop','mathord','rm','substack','hbox','mbox','emph']);
+const TXACC={bar:'̄',overline:'̅',hat:'̂',widehat:'̂',tilde:'̃',widetilde:'̃',vec:'⃗',dot:'̇',ddot:'̈',check:'̌',breve:'̆',acute:'́',grave:'̀',underline:'̲'};
+const TXSUP={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ','′':'′','*':'*','∗':'*','†':'†','×':'ˣ','⋆':'⋆'};
+const TXSUB={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','−':'₋','=':'₌','(':'₍',')':'₎','a':'ₐ','e':'ₑ','o':'ₒ','x':'ₓ','h':'ₕ','k':'ₖ','l':'ₗ','m':'ₘ','n':'ₙ','p':'ₚ','s':'ₛ','t':'ₜ','i':'ᵢ','j':'ⱼ','r':'ᵣ','u':'ᵤ','v':'ᵥ'};
+function txAlpha(x,f){              // \mathbb, \mathcal, \mathscr, \mathfrak: the Unicode mathematical letters
+  const EX={bb:{C:'ℂ',H:'ℍ',N:'ℕ',P:'ℙ',Q:'ℚ',R:'ℝ',Z:'ℤ'},cal:{B:'ℬ',E:'ℰ',F:'ℱ',H:'ℋ',I:'ℐ',L:'ℒ',M:'ℳ',R:'ℛ',e:'ℯ',g:'ℊ',o:'ℴ'},frak:{C:'ℭ',H:'ℌ',I:'ℑ',R:'ℜ',Z:'ℨ'}};
+  const B={bb:[0x1D538,0x1D552],cal:[0x1D49C,0x1D4B6],frak:[0x1D504,0x1D51E]}[f];
+  return Array.from(x).map(c=>{if(EX[f][c])return EX[f][c];if(c>='A'&&c<='Z')return String.fromCodePoint(B[0]+c.charCodeAt(0)-65);if(c>='a'&&c<='z')return String.fromCodePoint(B[1]+c.charCodeAt(0)-97);
+    if(f==='bb'&&c>='0'&&c<='9')return String.fromCodePoint(0x1D7D8+c.charCodeAt(0)-48);return c;}).join('');
 }
-function akText(a){const c=a.cloneNode(true);c.querySelectorAll('.akp,svg').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();}
+function tx(s){                    // one formula's TeX source, as readable text: \chi becomes χ, \mathbb{Q} becomes ℚ, x^2 becomes x²
+  let i=0;const n=s.length,RE=/\\([A-Za-z]+|[^A-Za-z]?)/y;
+  function tok(){if(i>=n)return null;const c=s[i];
+    if(c==='\\'){RE.lastIndex=i;const m=RE.exec(s);i=RE.lastIndex;const v=m?m[1]:'';if(/^[A-Za-z]/.test(v))while(s[i]===' ')i++;return {t:'c',v:v};}
+    i++;return {t:c==='{'||c==='}'?c:'x',v:c};}
+  function arg(){while(s[i]===' ')i++;if(s[i]==='{'){i++;return seq(true);}if(s[i]==='}'||i>=n)return '';return one(tok());}
+  function opt(){while(s[i]===' ')i++;if(s[i]!=='[')return '';const j=s.indexOf(']',i);if(j<0)return '';const v=s.slice(i+1,j);i=j+1;return v;}
+  function seq(g){let out='';for(;;){const t=tok();if(!t)return out;if(t.t==='}'){if(g)return out;continue;}out+=one(t);}}
+  function scr(x,M,mark){x=x.trim();if(!x)return '';const a=Array.from(x);if(a.every(c=>M[c]))return a.map(c=>M[c]).join('');return mark+(a.length===1?x:'('+x+')');}
+  function wrap(x){x=x.trim();return Array.from(x).length<=1||/^[\w.′]+$/.test(x)?x:'('+x+')';}
+  function one(t){
+    if(t.t==='{')return seq(true);
+    if(t.t==='x'){const c=t.v;if(c==='^')return scr(arg(),TXSUP,'^');if(c==='_')return scr(arg(),TXSUB,'_');if(c==='&'||c==='~')return ' ';if(c==='$')return '';if(c==="'")return '′';return c;}
+    const v=t.v;
+    if(TXDROP.has(v))return '';
+    if(v==='mathbb'||v==='mathds'||v==='Bbb')return txAlpha(arg(),'bb');
+    if(v==='mathcal'||v==='mathscr')return txAlpha(arg(),'cal');
+    if(v==='mathfrak')return txAlpha(arg(),'frak');
+    if(TXFONT.has(v))return arg();
+    if(TXACC[v]){const x=arg();return Array.from(x).length===1?x+TXACC[v]:x;}
+    if(v==='frac'||v==='tfrac'||v==='dfrac'||v==='cfrac'){const a=arg(),b=arg();return wrap(a)+'/'+wrap(b);}
+    if(v==='binom'||v==='tbinom'||v==='dbinom'){const a=arg(),b=arg();return '('+a+' choose '+b+')';}
+    if(v==='sqrt'){const r=opt(),x=arg();return (r?scr(r,TXSUP,'^'):'')+'√'+wrap(x);}
+    if(v==='pmod'){return ' (mod '+arg()+')';}
+    if(v==='tag'){return ' ('+arg()+')';}
+    if(v==='begin'||v==='end'){arg();return ' ';}
+    if(v==='hspace'||v==='vspace'||v==='kern'||v==='mspace'||v==='phantom'||v==='hphantom'||v==='vphantom'){arg();return '';}
+    if(TXC[v]!=null)return TXC[v];
+    return v;                        // an unknown command: its name, without the backslash
+  }
+  return seq(false).replace(/[\\$]/g,'').replace(/\s+/g,' ').trim();
+}
+function txs(s){                   // text with formulas between dollar signs: each formula turned into readable characters
+  let t=String(s).replace(/\$\$([\s\S]*?)\$\$|\$([^$]*)\$/g,(m,a,b)=>tx(a!=null?a:b));
+  if(/\\/.test(t))t=t.replace(/\\([A-Za-z]+)(\s*\{[^{}]*\})?|\\./g,m=>tx(m));
+  return t.replace(/[\\$]/g,'').replace(/\s+/g,' ').trim();
+}
+function noTeX(s){return txs(s);}
+function clipTxt(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
+function labCopy(node){            // a copy of a line or a term for a label: buttons, (+) marks and search marks left out; links made inert
+  const c=node.cloneNode(true);c.querySelectorAll('.lp,.fb,.akp,.secall').forEach(x=>x.remove());
+  c.querySelectorAll('.ak,mark,a').forEach(x=>{const p=x.parentNode;while(x.firstChild)p.insertBefore(x.firstChild,x);x.remove();});
+  c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+  if(c.classList&&c.classList.contains('ak')){c.className='';c.removeAttribute('data-key');c.removeAttribute('data-k');c.removeAttribute('title');}
+  return c;
+}
+function labTxt(c){                // the plain-text form: each formula as readable characters (tooltips)
+  const d=c.cloneNode(true);d.querySelectorAll('mjx-container').forEach(m=>m.replaceWith(document.createTextNode(' '+tx(m.getAttribute('data-tex')||'')+' ')));
+  return d.textContent.replace(/[\\$]/g,'').replace(/\s+/g,' ').replace(/ ([,.;:)\]])/g,'$1').replace(/([(\[]) /g,'$1').trim();
+}
+function labHTML(c,max,more){      // the typeset form (the box): the prerendered SVG of the formulas, cut after max characters of the plain form
+  const d=c.cloneNode(true);let left=max,cut=false;
+  (function walk(nd){for(let x=nd.firstChild;x;){const nx=x.nextSibling;
+    if(cut){x.remove();x=nx;continue;}
+    if(x.nodeType===3){const v=x.nodeValue.replace(/[\\$]/g,'').replace(/\s+/g,' ');if(v.length>left){x.nodeValue=v.slice(0,Math.max(0,left));cut=true;}else{x.nodeValue=v;left-=v.length;}}
+    else if(x.nodeType===1){if(x.tagName.toLowerCase()==='mjx-container'){const w=tx(x.getAttribute('data-tex')||'').length;if(w>left&&left<max){x.remove();cut=true;}else left-=w;}else walk(x);}
+    x=nx;}})(d);
+  let h=d.innerHTML.replace(/^\s+|\s+$/g,'');
+  return h+(cut?'…':(more||''));
+}
+function startWords(r){if(!r)return '';const w=plain(r).split(' ');return w.slice(0,7).join(' ')+(w.length>7?' …':'');}
+function akText(a){const c=a.cloneNode(true);c.querySelectorAll('.akp').forEach(x=>x.remove());c.querySelectorAll('mjx-container').forEach(m=>m.replaceWith(document.createTextNode(texOf(m))));return c.textContent.replace(/\s+/g,' ').trim();}
 function barBottom(){const b=document.getElementById('bar');return b?Math.max(0,b.getBoundingClientRect().bottom):0;}
 function reduced(){return window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function smoothTo(y,cb){
@@ -1076,9 +1313,20 @@ function smoothTo(y,cb){
     const cur=window.scrollY,dt=performance.now()-t0;
     if(Math.abs(cur-y0)>=1)moved=true;
     still=Math.abs(cur-last)<.5?still+1:0;last=cur;
-    if(Math.abs(cur-y)<1||(moved&&still>8)||dt>2500){if(!moved&&dt>2500)window.scrollTo(window.scrollX,y);if(cb)cb();return;}
+    if(Math.abs(cur-y)<1||(moved&&still>8)||dt>2500){if(!moved&&dt>2500)window.scrollTo(window.scrollX,y);fix(0);return;}
     requestAnimationFrame(poll);
   })();
+  function fix(t){                 // v8: if the target moved (rows drawn for the first time on the way), correct the position
+    if(tok!==NAV.tok)return;const y2=SMT.target?SMT.target():null;
+    if(y2!=null&&Math.abs(window.scrollY-y2)>=1&&t<4){window.scrollTo(window.scrollX,y2);requestAnimationFrame(()=>fix(t+1));return;}
+    SMT.target=null;if(cb)cb();
+  }
+}
+const SMT={target:null};
+function smoothToRow(key,y,cb){    // scroll so that the row with this key lies y pixels from the top of the window
+  const r=findRow(key);if(!r)return;
+  SMT.target=()=>{const q=findRow(key);if(!q)return null;const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);return Math.round(Math.max(0,Math.min(max,window.scrollY+q.getBoundingClientRect().top-y)));};
+  smoothTo(window.scrollY+r.getBoundingClientRect().top-y,cb);
 }
 function flash(r){if(!r)return;r.classList.remove('navhl');void r.offsetWidth;r.classList.add('navhl');clearTimeout(r._navhl);r._navhl=setTimeout(()=>r.classList.remove('navhl'),1600);}
 function navState(d){return {layerNav:NAV.sid,gen:NAV.gen,depth:d};}
@@ -1086,7 +1334,8 @@ function ours(s){return !!s&&s.layerNav===NAV.sid&&s.gen===NAV.gen;}
 function hist(f){try{f();}catch(e){}}
 function navShow(){
   const n=NAV.stack.length;navBox.hidden=n===0;navStart.hidden=n<2;barBack.hidden=n===0;
-  if(n){const e=NAV.stack[n-1];navLab.textContent=e.label;navBack.title='Back to '+e.label;}
+  if(n){const e=NAV.stack[n-1];if(e.html!=null)navLab.innerHTML=e.html;else navLab.textContent=e.label;   // v8.1: formulas typeset in the box
+    navBack.title='Back to '+e.label;navBack.setAttribute('aria-label','Back to where you were: '+e.label);}
 }
 function navClear(){
   NAV.stack=[];NAV.fwd=[];NAV.gen++;NAV.tok++;navShow();
@@ -1095,8 +1344,11 @@ function navClear(){
 function navJump(k,row,words){
   const seg=segs.get(k);if(!seg||!row||!row.isConnected)return;
   const first=seg[0],last=seg[1];
-  const lab=stepLabel(row.dataset.inst||'')+(words?': '+(words.length>48?words.slice(0,47)+'…':words):'');
-  const entry={from:rowKey(row),y:row.getBoundingClientRect().top,label:lab,to:rowKey(first),toY:0,k:k};
+  // v8.1: the label in two forms: plain text (the tooltip; formulas as readable characters, no TeX) and typeset (the box)
+  const st=stepLabel(row.dataset.inst||''),wt=words?labTxt(words):'';
+  const head=wt?st.txt.replace(/\.$/,''):st.txt,headH=wt?st.html.replace(/\.$/,''):st.html;
+  const lab=head+(wt?': '+clipTxt(wt,48):''),labH=headH+(wt?': '+(wt.length>48?labHTML(words,47,''):labHTML(words,1e9,'')):'');
+  const entry={from:rowKey(row),y:row.getBoundingClientRect().top,label:lab,html:labH,to:rowKey(first),toY:0,k:k};
   const top=barBottom(),r1=first.getBoundingClientRect(),r2=last.getBoundingClientRect();
   const fully=r1.top>=top&&r1.bottom<=window.innerHeight&&r2.top>=top&&r2.bottom<=window.innerHeight;
   entry.toY=fully?r1.top:top+16;
@@ -1105,20 +1357,26 @@ function navJump(k,row,words){
   hist(()=>history.pushState(navState(NAV.stack.length),''));
   navShow();
   if(fully){NAV.tok++;flash(first);}
-  else smoothTo(window.scrollY+r1.top-entry.toY,()=>flash(findRow(entry.to)));
+  else smoothToRow(entry.to,entry.toY,()=>flash(findRow(entry.to)));
 }
-function goTo(key,y){const r=findRow(key);if(!r)return;smoothTo(window.scrollY+r.getBoundingClientRect().top-y,()=>flash(findRow(key)));}
-function navTo(d){                  // make the stack depth d, moving as the history does
+function goTo(key,y){const r=findRow(key);if(!r)return;smoothToRow(key,y,()=>flash(findRow(key)));}
+function navTo(d){
   const n=NAV.stack.length;
   if(d<n){const e=NAV.stack[d],popped=NAV.stack.splice(d);NAV.fwd=popped.concat(NAV.fwd);navShow();
-    let ch=false;for(const x of popped)for(const k of (x.ks||(x.k?[x.k]:[])))if(open.has(k)){open.delete(k);ch=true;}   // v4: Back closes what the jumps opened (v6: a search may open several)
-    if(ch)paginate(findRow(e.from));goTo(e.from,e.y);}
+    if(LZ.job&&popped.some(x=>x.sec!=null&&x.sec===LZ.job.sec))lzCancel();   // v8.1: Back while a section is still opening stops it
+    let ch=false;for(const x of popped)for(const k of (x.ks||(x.k?[x.k]:[])))if(open.has(k)){open.delete(k);ch=true;}   // v4: Back closes what the jumps opened
+    if(ch)refresh(findRow(e.from));goTo(e.from,e.y);}
+  else if(d>n&&NAV.fwd.length>=d-n&&NAV.fwd.slice(0,d-n).some(x=>x.sec!=null)){   // v8.1: Forward over a section opening: reopen it in slices
+    const re=NAV.fwd.splice(0,d-n);NAV.stack.push(...re);navShow();const K=[];
+    for(const x of re)for(const k of (x.ks||(x.k?[x.k]:[])))if(!open.has(k))K.push(k);
+    const e=re[re.length-1],sx=re.filter(x=>x.sec!=null).pop(),s=D.secs[sx.sec];
+    openKeys(K,'Opening everything in Section '+(s.num||s.name),sx.sec).then(ok=>{if(ok)goTo(e.to,e.toY);});}
   else if(d>n&&NAV.fwd.length>=d-n){const re=NAV.fwd.splice(0,d-n);NAV.stack.push(...re);navShow();
     let ch=false;for(const x of re)for(const k of (x.ks||(x.k?[x.k]:[])))if(!open.has(k)){open.add(k);ch=true;}           // v4: Forward reopens them
-    const e=re[re.length-1];lzRun(ch,()=>{if(ch)paginate(findRow(re[0].from));goTo(e.to,e.toY);});}
+    const e=re[re.length-1];withKeys(ch,()=>{if(ch)refresh(findRow(re[0].from));goTo(e.to,e.toY);});}
   if(!NAV.stack.length)hist(()=>{history.scrollRestoration='auto';});
 }
-function navGo(d){                  // the page's buttons: through the browser history when it is in step, else directly
+function navGo(d){
   const n=NAV.stack.length;
   if(ours(history.state)&&history.state.depth===n){hist(()=>history.go(d-n));}
   else navTo(d);
@@ -1128,35 +1386,35 @@ window.addEventListener('pagehide',()=>hist(()=>{history.scrollRestoration='auto
 navBack.onclick=()=>navGo(NAV.stack.length-1);
 navStart.onclick=()=>navGo(0);
 barBack.onclick=()=>navGo(NAV.stack.length-1);
-// ---- reader feedback (generator v5): comment on any line; the report goes to GitHub or by email ----
+// ---- reader feedback (as in v5 to v7): comment on any line; the report goes to GitHub or by email ----
 var fbOpenFlag=false,fbRow=null,fbKey=null,fbCur=null;
-const FB=JSON.parse(document.getElementById('fbcfg').textContent);
 const fbP=document.getElementById('fbp');
 const FBKINDS=['false step','missing step or gap','unclear','notation','typo','other'];
 const FBCREDIT='You may credit me by name in the public Corrections list';
 const FBNOTE='\n\n[The page shortened this text to fit the link. The full text is on your clipboard: paste it here in place of this text.]';
 function fbE(id){return document.getElementById(id);}
-function fbExcerpt(s){             // about 80 characters; a formula cut in two is finished, if it ends soon
+function fbExcerpt(s){
   const a=Array.from(s||'');if(a.length<=80)return a.join('');
-  let i=0,m=0;               // m: inside $...$ (1) or $$...$$ (2) at the cut
+  let i=0,m=0;
   while(i<80){if(a[i]==='$'&&a[i-1]!=='\\'){const d=a[i+1]==='$'?2:1;if(!m)m=d;else if(m===d)m=0;i+=d;}else i++;}
   let n=i;
   if(m){for(let j=n;j<Math.min(a.length,n+120);j++)if(a[j]==='$'&&a[j-1]!=='\\'&&(m===1||a[j+1]==='$')){n=j+m;break;}}
   return a.slice(0,n).join('').replace(/\s+$/,'')+(n<a.length?' …':'');
 }
-function fbPath(inst){             // the layers opened to reach the line, top first
+function fbPath(inst){
   const parts=inst.split('/'),out=[];
   parts.forEach((sg,i)=>{
     const m=/^a(\d+):(.+)$/.exec(sg);
     if(i&&m){const pnid=segNid(parts[i-1]),a=N[pnid]&&N[pnid].a[+m[1]];let w='';
-      if(a){const pr=rows.get(parts.slice(0,i).join('/')+'#'+a.p),ak=pr&&pr.querySelector('.ak[data-k="'+m[1]+'"]');if(ak)w=akText(ak);}
+      if(a){const pr=rows.get(parts.slice(0,i).join('/')+'#'+a.p),ak=pr&&pr.querySelector('.ak[data-k="'+m[1]+'"]');if(ak)w=akText(ak);
+        else{const t=texEl(pnid+'|'+a.p).querySelector('.ak[data-k="'+m[1]+'"]');if(t)w=akText(t);}}
       out.push(m[2]+' [via link'+(w?' "'+(w.length>40?w.slice(0,39)+'…':w)+'"':'')+']');}
     else out.push(segNid(sg));
   });
   return out.join(' > ');
 }
 function fbInfo(r){const nid=r.dataset.nid,p=+r.dataset.p;
-  return {step_id:nid,paragraph:String(p+1),layer_path:fbPath(r.dataset.inst),version:FB.version,line_text:fbExcerpt(FBTXT[nid+'|'+p]||'')};}
+  return {step_id:nid,paragraph:String(p+1),layer_path:fbPath(r.dataset.inst),version:FB.version,line_text:fbExcerpt(fbTxt(nid+'|'+p))};}
 function fbVals(){return {kind:fbE('fb_kind').value,explanation:fbE('fb_expl').value,suggested_fix:fbE('fb_fix').value,contact:fbE('fb_contact').value.trim(),credit:fbE('fb_credit').checked};}
 function fbQ(o){return Object.keys(o).filter(k=>o[k]!==''&&o[k]!=null).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(o[k])).join('&');}
 function fbGh(i,v,ex,fx){
@@ -1172,7 +1430,7 @@ function fbMailBody(i,v,ex,fx){
 function fbMail(i,v,ex,fx){return 'mailto:'+encodeURI(FB.email)+'?subject='+encodeURIComponent('[GRH proof correction] '+v.kind+' '+i.step_id+' ('+i.version+')')+'&body='+encodeURIComponent(fbMailBody(i,v,ex,fx));}
 function fbCut(s,n){return Array.from(s).slice(0,n).join('')+FBNOTE;}
 function fbBest(len,ok){if(!ok(0))return -1;let lo=0,hi=len;while(lo<hi){const m=Math.ceil((lo+hi)/2);if(ok(m))lo=m;else hi=m-1;}return lo;}
-function fbFit(mk,ex,fx){           // keep the link under FB.limit characters; what is cut goes to the clipboard
+function fbFit(mk,ex,fx){
   const L=FB.limit;if(mk(ex,fx).length<=L)return {ex:ex,fx:fx,clip:''};
   const xa=Array.from(ex).length,fa=Array.from(fx).length;
   const one=w=>{if(w==='ex'){const n=fbBest(xa,n=>mk(fbCut(ex,n),fx).length<=L);return n<0?null:{ex:fbCut(ex,n),fx:fx,cx:1,cf:0};}
@@ -1182,7 +1440,7 @@ function fbFit(mk,ex,fx){           // keep the link under FB.limit characters; 
     const m=Math.max(0,fbBest(xa,m=>mk(fbCut(ex,m),fx2).length<=L));r={ex:fbCut(ex,m),fx:fx2,cx:1,cf:1};}
   return {ex:r.ex,fx:r.fx,clip:[r.cx?'Explanation:\n'+ex:'',r.cf?'Suggested fix:\n'+fx:''].filter(Boolean).join('\n\n')};
 }
-function fbBuild(kind){            // kind 'gh' or 'mail': {url, clip}
+function fbBuild(kind){
   const i=fbCur,v=fbVals(),mk=kind==='gh'?(ex,fx)=>fbGh(i,v,ex,fx):(ex,fx)=>fbMail(i,v,ex,fx);
   const f=fbFit(mk,v.explanation,v.suggested_fix);return {url:mk(f.ex,f.fx),clip:f.clip};
 }
@@ -1197,7 +1455,7 @@ function fbUpdate(){
   if(FB.email){const m=fbBuild('mail');fbE('fb_mail').href=m.url;long=long||!!m.clip;}
   fbE('fb_long').textContent=long?'Your text is longer than a link can carry. When you press Send, the page shortens it in the form and copies the full text to your clipboard, for you to paste in.':'';
 }
-function fbPlace(scroll){          // just below the line (above it if there is no room below), right edge at the button
+function fbPlace(scroll){
   if(!fbOpenFlag)return;
   const r=(fbRow&&fbRow.isConnected)?fbRow:rows.get(fbKey);
   if(!r||!r.isConnected){fbClose(false);return;}
@@ -1212,7 +1470,9 @@ function fbPlace(scroll){          // just below the line (above it if there is 
     if(pr.bottom>vh-8)window.scrollBy(0,Math.min(pr.bottom-vh+8,pr.top-top0-8));else if(pr.top<top0+8)window.scrollBy(0,pr.top-top0-8);}
 }
 function fbOpen(r){
-  if(!r||r.dataset.inst==null)return;const k=rowKey(r);
+  if(!r||r.dataset.inst==null)return;
+  if(!TEXA){texReady.then(()=>fbOpen(r));return;}
+  const k=rowKey(r);
   if(fbOpenFlag&&k===fbKey){fbClose(true);return;}
   if(fbOpenFlag)fbClose(false);
   fbRow=r;fbKey=k;fbOpenFlag=true;fbCur=fbInfo(r);
@@ -1248,21 +1508,380 @@ fbE('fb_gh').addEventListener('click',e=>fbSend(e,'gh'));
 fbE('fb_mail').addEventListener('click',e=>fbSend(e,'mail'));
 fbE('fb_mail').hidden=!FB.email;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fbOpenFlag){e.preventDefault();fbClose(true);}});
-window.__fb={cfg:FB,open:fbOpen,close:fbClose,build:fbBuild,info:()=>fbCur,lastClip:null,last:null,excerpt:fbExcerpt,txt:FBTXT};
-window.__nav=NAV;
-window.__paginate=paginate;window.__open=open;window.__openAll=openAll;
-fit();
-(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{paginate();LZ.laid=true;lzStart();});
+window.__fb={cfg:FB,open:fbOpen,close:fbClose,build:fbBuild,info:()=>fbCur,lastClip:null,last:null,excerpt:fbExcerpt,txt:fbTxt};
+window.__nav=NAV;window.__tx={tx:tx,txs:txs};   // v8.1: the TeX-to-text conversion, for the tests
+window.__refresh=refresh;window.__open=open;window.__openAll=S=>openAll(S||open);window.__rows=rows;
+// ---- for the build: everything open, for the PDF ----
+window.__v8={
+  sections:()=>D.secs.map((s,i)=>({i:i,num:s.num,name:s.name,keys:secKeys(i).length})),
+  openSection:i=>openKeys(secKeys(i),'Opening everything in Section '+(D.secs[i].num||D.secs[i].name),i),
+  everything:()=>openKeys([...openAll(new Set())],'Opening every layer for the PDF',-1,(i,n)=>{if(window.__progress)window.__progress(i,n);}),
+  setToc:pages=>{pages.forEach((p,i)=>{const t=rows.get('@toc'+i);if(t)t.querySelector('.tn').textContent=p==null?'':String(p);});},
+  stats:()=>({rows:PG.children.length,elements:document.getElementsByTagName('*').length,blocks:BLK.size,open:open.size}),
+  // the PDF is printed in parts, each with only some layers open, so a part fits in the browser's memory
+  pdfPlan:()=>{const S=openAll(new Set()),tops=[];D.secs.forEach((s,i)=>s.nodes.forEach(nid=>tops.push({sec:i,nid:nid,keys:[...S].filter(k=>k.split('|')[0].split('/')[0]===nid).length})));
+    window.__pdfS=S;document.body.classList.add('pdfmode');return tops;},
+  showTops:async (nids,label)=>{const S=window.__pdfS,T=new Set(nids);lzCancel();open.clear();
+    const K=[...S].filter(k=>T.has(k.split('|')[0].split('/')[0]));refresh();await openKeys(K,label||'Opening for the PDF',-1,(i,n)=>{if(window.__progress)window.__progress(i,n);});
+    return {rows:PG.children.length,elements:document.getElementsByTagName('*').length};},
+  rowList:()=>[...PG.children].map((r,i)=>[r.dataset.inst!=null?r.dataset.inst.split('/')[0]:(r.classList.contains('sec')||r.classList.contains('sub')?'@sec'+r.dataset.sec:'@'),r._depth||0,r.getElementsByTagName('*').length]),
+  printOnly:(a,b,start,first)=>{const ch=PG.children;for(let i=0;i<ch.length;i++)ch[i].classList.toggle('px',i<a||i>=b);
+    document.documentElement.style.counterReset='page '+(start-1);
+    document.getElementById('pfirst').disabled=!first;
+    const sw=JSON.parse(document.getElementById('pswap').textContent);document.getElementById('pside').textContent=(start%2===1)?sw.odd:sw.even;
+    return [...ch].slice(a,b).filter(r=>r.classList.contains('sec')||r.classList.contains('sub')).map(r=>+r.dataset.sec);}
+};
+// ---- start ----
+(async function start(){
+  if(typeof DecompressionStream==='undefined'){lzStat('This browser cannot unpack the page (it needs Chrome 80, Safari 16.4, Firefox 113 or later).');return;}
+  try{
+    lzStat('Loading…');
+    await (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve());
+    await unpack(blocksFor(needTkeys()));
+    refresh();
+    LZ.shown=true;document.body.dataset.ready='1';document.body.dataset.math='ready';
+    lzWake();setTimeout(sIndexSoon,50);
+  }catch(e){console.error(e);lzStat('The page could not start: '+e);}
+})();
 })();
 """
 
 
+# Widths of the text that lies outside MathJax's fonts, measured in headless Chromium 158 (Linux) by MathJax's
+# own method (getBBox of an SVG text element, divided by 1000), in em. The generator measures any new one.
+TEXT_WIDTHS = {
+    '<text data-variant="double-struck" font-size="1024.9px">\U0001d7d9</text>': 0.6517149047851563,
+    '<text data-variant="normal" font-size="1024.9px" font-family="serif">é</text>': 0.45516595458984377,
+}
+
+
+def say(msg):
+    import time
+    print("[build v8.1 %7.1f s] %s" % (time.time() - T_START, msg), flush=True)
+
+
+def measure_text_widths(keys):
+    """Measure text outside MathJax's fonts in headless Chromium, as MathJax does in a browser."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        pg = b.new_page()
+        pg.set_content('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body></body></html>')
+        w = pg.evaluate("""(keys)=>{const o={};for(const k of keys){const d=document.createElement('div');
+          d.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;visibility:hidden" width="1ex" height="1ex" viewBox="0 0 442 442">'+k+'</svg>';
+          const s=d.firstChild;document.body.appendChild(s);o[k]=s.firstChild.getBBox().width/1000;s.remove();}return o;}""", keys)
+        b.close()
+    return w
+
+
+def find_mathjax(a):
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in [a.mathjax_dir, os.environ.get("MATHJAX_FULL", ""), os.path.join(here, "node_modules", "mathjax-full"),
+              os.path.join(os.getcwd(), "node_modules", "mathjax-full"), "/tmp/mj/node_modules/mathjax-full"]:
+        if d and os.path.isfile(os.path.join(d, "es5", "node-main.js")):
+            return d
+    sys.exit("ERROR: mathjax-full 3.2.2 not found. In Terminal, in the project folder, run:  npm install mathjax-full@3.2.2")
+
+
+def render_math(a, keys, tex_html, workdir, output="svg"):
+    """Typeset every template once, with the Node renderer. Its progress is shown as it runs."""
+    import os, subprocess, tempfile
+    here = os.path.dirname(os.path.abspath(__file__))
+    renderer = a.renderer or os.path.join(here, "Step 11 - render math 27 Nov 2026_v1.js")
+    if not os.path.isfile(renderer):
+        sys.exit("ERROR: the math renderer is missing: " + renderer)
+    mj = find_mathjax(a)
+    widths = dict(TEXT_WIDTHS)
+    fin = os.path.join(workdir, "math in.json")
+    fout = os.path.join(workdir, "math out.json")
+    ftw = os.path.join(workdir, "text widths.json")
+    with open(fin, "w", encoding="utf-8") as fh:
+        json.dump({"keys": keys, "html": tex_html}, fh, ensure_ascii=False)
+    import hashlib
+    h = hashlib.sha256()
+    for f in (fin, renderer, os.path.join(mj, "package.json")):
+        with open(f, "rb") as fh:
+            h.update(fh.read())
+    h.update(json.dumps(widths, sort_keys=True).encode())
+    h.update(output.encode())
+    h.update(b"flatten" if a.flatten else b"")
+    digest = h.hexdigest()
+    cache_file = (a.math_cache + (" (chtml)" if output == "chtml" else "")) if a.math_cache else ""
+    if cache_file and os.path.isfile(cache_file):
+        with open(cache_file, encoding="utf-8") as fh:
+            cached = json.load(fh)
+        if cached.get("digest") == digest:
+            say("the formulas are unchanged since the last build: reusing the typeset formulas in " + os.path.basename(cache_file))
+            return cached
+        say("the math cache is out of date: typesetting again")
+    for attempt in (1, 2):
+        with open(ftw, "w", encoding="utf-8") as fh:
+            json.dump(widths, fh, ensure_ascii=False)
+        cmd = [a.node, "--max-old-space-size=4096", renderer, fin, fout, "--mathjax", mj, "--text-widths", ftw, "--output", output] + (["--flatten"] if a.flatten else [])
+        say("typesetting the formulas with MathJax 3.2.2 in Node (%s, output %s)" % (os.path.basename(renderer), "SVG" if output == "svg" else "CHTML, for the PDF"))
+        rc = subprocess.call(cmd)
+        if rc not in (0, 1):
+            sys.exit("ERROR: the math renderer stopped with code %d" % rc)
+        with open(fout, encoding="utf-8") as fh:
+            out = json.load(fh)
+        if out["errors"]:
+            for k, t in out["errors"][:20]:
+                print("TeX ERROR in %s: %s" % (k, t[:160]))
+            sys.exit("ERROR: %d formulas did not typeset" % len(out["errors"]))
+        miss = out.get("unknownMissing") or []
+        if not miss or output == "chtml":
+            out["mjdir"] = mj
+            if cache_file:
+                out["digest"] = digest
+                with open(cache_file, "w", encoding="utf-8") as fh:
+                    json.dump(out, fh, ensure_ascii=False)
+                say("saved the typeset formulas in " + os.path.basename(cache_file) + " for the next build")
+            return out
+        if attempt == 2:
+            say("warning: %d texts outside MathJax's fonts are still unmeasured; their width is estimated" % len(miss))
+            return out
+        say("measuring %d texts outside MathJax's fonts in headless Chromium, then typesetting again" % len(miss))
+        try:
+            widths.update(measure_text_widths(miss))
+        except Exception as e:  # no Playwright: keep MathJax's estimate
+            say("warning: could not measure them (%s); their width is estimated" % e)
+            return out
+    return out
+
+
+def build_page(a, header, sections, ids, kids, fbcfg, notice, output="svg"):
+    import os, tempfile
+    data, tpl = layered_parts(header, sections, ids)
+    keys = [nid + "|" + p for nid, p, _ in tpl]
+    tex_html = [h for _, _, h in tpl]
+    work = tempfile.mkdtemp(prefix="build-v8-")
+    out = render_math(a, keys, tex_html, work, output)
+    if output == "chtml":                 # the PDF's copy: MathJax's own web fonts, embedded, so the PDF holds text, not drawn paths
+        fdir = os.path.join(out.get("mjdir") or find_mathjax(a), "es5", "output", "chtml", "fonts", "woff-v2")
+        def font(m):
+            with open(os.path.join(fdir, m.group(1)), "rb") as fh:
+                return "data:font/woff;base64," + base64.b64encode(fh.read()).decode("ascii")
+        out["pageCss"] = re.sub(r"@@MJFONTURL@@/([A-Za-z_0-9-]+\.woff)", font, out["pageCss"])
+    say("packing the template store: %d templates, %.1f MB typeset" % (len(keys), sum(map(len, out["html"])) / 1e6))
+    store = pack_store(keys, out["html"], tex_html, a.block_kb * 1024)
+    say("store: %d blocks of typeset templates, %.1f MB packed; TeX source %.1f MB packed" % (
+        len(store["blocks"]), sum(map(len, store["blocks"])) / 1e6, len(store["tex"]) / 1e6))
+    pdf_name = os.path.basename(a.prefix) + " - everything open.pdf"
+    page_url = a.page_url or a.canonical_url
+    form = "https://github.com/%s/issues/new?template=correction.yml" % a.feedback_repo
+    where = ('the page at <a href="%s">%s</a>' % (html.escape(page_url), html.escape(page_url))) if page_url else "the published page"
+    pdf_note = ("To report a problem from this PDF or a printed copy, give two things: the location label printed in the "
+                "margin beside the paragraph (step id and paragraph number, for example s1.found \u00b7 \u00b61) and the version, %s. "
+                "Open %s and use the check mark beside that paragraph, or open an issue on GitHub with the Correction form "
+                "(%s) and enter the label and the version." % (html.escape(a.version), where, html.escape(form)))
+    v8cfg = {"pdfNote": pdf_note, "pdfName": pdf_name, "cacheBlocks": a.cache_blocks, "formulas": out["formulas"],
+             "mathjax": out["mathjax"], "output": "svg, shared glyph cache"}
+    running, author = data["meta"]["running"], data["meta"]["author"]
+    def run(t):
+        return t.replace("@@RUN_ODD@@", css_str(running)).replace("@@RUN_EVEN@@", css_str(author)).replace("@@FOOTER@@", css_str(fbcfg["footer"]))
+    printcss = run(PRINTCSS)
+    first_page = data["meta"]["first"]
+    if first_page != 1:
+        printcss += "html{counter-reset:page %d}" % (first_page - 1)
+    pdflink = '<a class="btn" id="pdflink" href="%s" target="_blank" rel="noopener" title="The whole document with every layer open, as a PDF (a separate file beside this page)">Everything open (PDF)</a>' % html.escape(pdf_name.replace(" ", "%20"))
+    glyphs = out.get("cache", "")
+    page = PAGE.replace("@@TITLE@@", html.escape(data["meta"]["title"])) \
+               .replace("@@FONTS@@", fonts_css()) \
+               .replace("@@MJCSS@@", out["pageCss"]) \
+               .replace("@@CSS@@", CSS) \
+               .replace("@@PRINTCSS@@", printcss) \
+               .replace("@@SIDECSS@@", run(SIDECSS if first_page % 2 == 1 else SIDECSS_SWAP)) \
+               .replace("@@FIRSTCSS@@", FIRSTCSS) \
+               .replace("@@SWAPCSS@@", json.dumps({"odd": run(SIDECSS), "even": run(SIDECSS_SWAP)}).replace("</", "<\\/")) \
+               .replace("@@PDFLINK@@", pdflink if not a.no_pdf_link else "") \
+               .replace("@@GLYPHS@@", glyphs)
+    js = JS.replace("@@KIDS@@", "Object.assign(kidsOf," + json.dumps(kids).replace("</", "<\\/") + ");")
+    # the large parts last, each in one replacement, so nothing in them is ever replaced again
+    head, rest = page.split("@@FBCFG@@", 1)
+    page = head + json.dumps(fbcfg).replace("</", "<\\/") + rest
+    page = page.replace("@@V8CFG@@", json.dumps(v8cfg).replace("</", "<\\/"), 1)
+    parts = page.split("@@STORE@@", 1)
+    page = parts[0] + json.dumps(store).replace("</", "<\\/") + parts[1]
+    parts = page.split("@@DATA@@", 1)
+    page = parts[0] + json.dumps(data).replace("</", "<\\/") + parts[1]
+    parts = page.split("@@JS@@", 1)
+    page = parts[0] + js + parts[1]
+    import shutil
+    shutil.rmtree(work, ignore_errors=True)
+    return page, data, tpl, out, store
+
+
+def build_pdf(a, html_path, pdf_path, nsecs):
+    """Every layer open (the set v7's "Open every layer" opened), printed by headless Chromium with CSS paged
+    media. The whole document open at once does not fit in a browser's memory, so it is printed in parts: the
+    page opens the layers under a few top-level steps at a time, and prints a run of at most --pdf-part-lines
+    lines, with the page numbers continuing from the part before; the parts are joined into one PDF. A part
+    begins on a new page. The page numbers of the section headings are then printed in the contents."""
+    import os, time, re as _re, tempfile, shutil
+    from playwright.sync_api import sync_playwright
+    import pypdf
+    t0 = time.time()
+    tmp = tempfile.mkdtemp(prefix="pdf-v8-")
+    LIM = a.pdf_part_lines
+    parts = []      # (file, first page, number of pages, sections whose heading is in it)
+    with sync_playwright() as pw:
+        B = {"b": pw.chromium.launch(args=["--disable-dev-shm-usage"])}
+        last = [0.0]
+
+        def prog(i, n):
+            if time.time() - last[0] > 5 or i >= n:
+                last[0] = time.time()
+                say("    opening: %s of %s lines placed (%d%%)" % (format(i, ","), format(n, ","), 100 * i // max(n, 1)))
+        state = {"pg": None, "group": None}
+
+        def fresh(group, label, restart=False):
+            """A new browser tab with the page loaded and the group's layers open (a fresh tab frees the memory of the last)."""
+            if state["pg"] is not None:
+                try:
+                    state["pg"].close()
+                except Exception:
+                    pass
+            if restart:
+                try:
+                    B["b"].close()
+                except Exception:
+                    pass
+                B["b"] = pw.chromium.launch(args=["--disable-dev-shm-usage"])
+            pg = B["b"].new_page(viewport={"width": 1280, "height": 900})
+            pg.expose_function("__progress", prog)
+            pg.on("pageerror", lambda e: say("  page error: %s" % e))
+            pg.goto("file://" + os.path.abspath(html_path), timeout=600000)
+            pg.wait_for_function("document.body.dataset.ready==='1'", timeout=600000)
+            pg.evaluate("() => window.__v8.pdfPlan()")
+            if group is not None:
+                pg.evaluate("([g, l]) => window.__v8.showTops(g, l)", [group, label])
+            state["pg"], state["group"] = pg, group
+            return pg
+
+        say("PDF: loading the page in headless Chromium")
+        pg = fresh(None, "")
+        tops = pg.evaluate("() => window.__v8.pdfPlan()")
+        heads = pg.evaluate("() => (window.__v8.sections()).map(s => (s.num ? s.num + '. ' : '') + s.name)")
+        total_keys = sum(t["keys"] for t in tops)
+        say("PDF: %d top-level steps; %s layers to open in all" % (len(tops), format(total_keys, ",")))
+        # groups of top-level steps, opened together (a step with many layers is a group of its own)
+        groups, cur, cost = [], [], 0
+        for t in tops:
+            c = max(1, t["keys"]) * 3
+            if cur and cost + c > LIM and cost >= LIM // 4:
+                groups.append(cur)
+                cur, cost = [], 0
+            cur.append(t["nid"])
+            cost += c
+        if cur:
+            groups.append(cur)
+
+        def print_run(ra, rb, start, first, f, group, label):
+            for attempt in (1, 2, 3):
+                pg = state["pg"]
+                try:
+                    secs = pg.evaluate("([a, b, s, f]) => window.__v8.printOnly(a, b, s, f)", [ra, rb, start, first])
+                    pg.pdf(path=f, prefer_css_page_size=True, print_background=True)
+                    return secs
+                except Exception as e:
+                    if attempt == 3:
+                        break
+                    say("PDF: printing failed (%s); starting the browser again and trying again (attempt %d of 3)" % (str(e).split("\n")[0][:80], attempt + 1))
+                    fresh(group, label, restart=True)
+            raise SystemExit("ERROR: Chromium could not print lines %d to %d; try a smaller --pdf-part-lines" % (ra + 1, rb))
+
+        start, shown_front, lines_total = 1, False, 0
+        plan = []
+        for gi, g in enumerate(groups):
+            label = "Opening for the PDF, group %d of %d" % (gi + 1, len(groups))
+            say("PDF: group %d of %d: opening every layer under %s" % (gi + 1, len(groups), ", ".join(g) if len(g) <= 4 else "%s to %s (%d steps)" % (g[0], g[-1], len(g))))
+            pg = fresh(g, label)
+            rl = pg.evaluate("() => window.__v8.rowList()")
+            G = set(g)
+            idx = [i for i, r in enumerate(rl) if r[0] in G]
+            if not idx:
+                continue
+            lo, hi = idx[0], idx[-1] + 1
+            while lo > 0 and rl[lo - 1][0].startswith("@sec"):
+                lo -= 1
+            if not shown_front:
+                lo, shown_front = 0, True
+            runs, i = [], lo
+            while i < hi:
+                j, el = i, 0                       # at most LIM lines and at most --pdf-part-elements page elements
+                while j < hi and j - i < LIM and (el + rl[j][2] <= a.pdf_part_elements or j == i):
+                    el += rl[j][2]
+                    j += 1
+                if j < hi and j - i > 10:
+                    j = min(range(max(i + 1, j - (j - i) // 5), j), key=lambda k: (rl[k][1], -k))
+                runs.append((i, j))
+                i = j
+            for ri, (ra, rb) in enumerate(runs):
+                if ri > 0:                         # each part in a fresh tab: a second print in one tab can fail for lack of memory
+                    fresh(g, label)
+                f = os.path.join(tmp, "part %03d.pdf" % len(parts))
+                say("PDF: printing part %d (lines %s to %s of this group, %s page elements), from page %d" % (
+                    len(parts) + 1, format(ra + 1, ","), format(rb, ","), format(sum(r[2] for r in rl[ra:rb]), ","), start))
+                secs = print_run(ra, rb, start, len(parts) == 0, f, g, label)
+                npg = len(pypdf.PdfReader(f).pages)
+                parts.append((f, start, npg, secs, (ra, rb)))
+                plan.append((gi, ra, rb))
+                lines_total += rb - ra
+                say("PDF: part %d: %d pages (pages %d to %d), %.1f MB" % (len(parts), npg, start, start + npg - 1, os.path.getsize(f) / 1e6))
+                start += npg
+        # the contents: the page of each section heading
+        tocs = [None] * nsecs
+        for pi_, (f, s0, npg, secs, _) in enumerate(parts):
+            if not secs:
+                continue
+            texts = [_re.sub(r"\s+", "", pg_.extract_text() or "") for pg_ in pypdf.PdfReader(f).pages]
+            for si in secs:
+                key = _re.sub(r"\s+", "", heads[si])
+                occ = [k for k, t in enumerate(texts) for _ in range(t.count(key))]
+                if pi_ == 0 and occ:
+                    occ = occ[1:]          # the first part holds the contents, where each heading appears first
+                if occ:
+                    tocs[si] = s0 + occ[0]
+        say("PDF: section headings on pages %s" % tocs)
+        # print the first part again, with the contents numbered
+        g0 = groups[plan[0][0]]
+        pg = fresh(g0, "Opening the first group again")
+        pg.evaluate("(p) => window.__v8.setToc(p)", tocs)
+        f0, s0, n0, secs0, (ra, rb) = parts[0]
+        say("PDF: printing part 1 again, with the contents numbered")
+        print_run(ra, rb, 1, True, f0, g0, "Opening the first group again")
+        n0b = len(pypdf.PdfReader(f0).pages)
+        if n0b != n0:
+            say("warning: part 1 now has %d pages, not %d" % (n0b, n0))
+        B["b"].close()
+    say("PDF: joining %d parts" % len(parts))
+    w = pypdf.PdfWriter()
+    for (f, s0, npg, secs, _) in parts:
+        w.append(f)
+    for si, pno in enumerate(tocs):
+        if pno:
+            w.add_outline_item(heads[si], pno - 1)
+    w.add_metadata({"/Title": "%s (every layer open)" % pg_title(html_path), "/Author": "Arnoldo Miranda"})
+    with open(pdf_path, "wb") as fh:
+        w.write(fh)
+    shutil.rmtree(tmp, ignore_errors=True)
+    n = len(pypdf.PdfReader(pdf_path).pages)
+    say("PDF: %s pages, %.1f MB, %d parts, %s lines, in %.0f s" % (format(n, ","), os.path.getsize(pdf_path) / 1e6, len(parts), format(lines_total, ","), time.time() - t0))
+    return n
+
+
+def pg_title(html_path):
+    with open(html_path, encoding="utf-8") as fh:
+        m = re.search(r"<title>(.*?)</title>", fh.read(4000), re.S)
+    return html.unescape(m.group(1)) if m else "paper"
+
+
 def options():
-    """v5 and v6: the source and prefix as before, and three options for the reader-feedback tool."""
-    import argparse, os
-    ap = argparse.ArgumentParser(description="Build the expert paper, the layered page and the audit from one paper source (generator v7).")
+    import argparse
+    ap = argparse.ArgumentParser(description="Build the expert paper, the layered page, the everything-open PDF and the audit from one paper source (generator v8.1).")
     ap.add_argument("source", help="the paper source file")
-    ap.add_argument("prefix", help="output prefix: writes '<prefix> - expert layer.md', '<prefix> - layered.html' and '<prefix> - audit.md'")
+    ap.add_argument("prefix", help="output prefix: writes '<prefix> - expert layer.md', '<prefix> - layered.html', '<prefix> - everything open.pdf' and '<prefix> - audit.md'")
     ap.add_argument("--version", help="page version written into reader reports, for example v22 (default: the _vN in the source file name)")
     ap.add_argument("--feedback-repo", default="noldo1966/grh-human-proof", help="GitHub repository OWNER/NAME that receives reports (default noldo1966/grh-human-proof)")
     ap.add_argument("--feedback-email", default="", help="address for reports by email (default empty: the email button is hidden)")
@@ -1272,6 +1891,19 @@ def options():
     ap.add_argument("--license-url", default="https://creativecommons.org/licenses/by-nc-nd/4.0/", help="license address (v7)")
     ap.add_argument("--date", default="", help="date of this version, for example 27 Nov 2026 (v7; default: from the source file name)")
     ap.add_argument("--canonical-url", default="", help="address where the current version is always published (v7; empty until publication)")
+    ap.add_argument("--page-url", default="", help="address of the page, named on the PDF's first page for reporting problems (v8; default: --canonical-url; empty: 'the published page')")
+    ap.add_argument("--html-name", default="", help="file name of the page (v8; default '<prefix> - layered.html')")
+    ap.add_argument("--no-pdf", action="store_true", help="do not build the everything-open PDF (v8)")
+    ap.add_argument("--no-pdf-link", action="store_true", help="leave out the 'Everything open (PDF)' link in the bar (v8)")
+    ap.add_argument("--pdf-part-lines", type=int, default=1500, help="the most lines printed in one part of the PDF (v8; default 1500)")
+    ap.add_argument("--pdf-part-elements", type=int, default=300000, help="the most page elements printed in one part of the PDF (v8; default 300000)")
+    ap.add_argument("--node", default="node", help="the Node program (v8; default node)")
+    ap.add_argument("--mathjax-dir", default="", help="the mathjax-full 3.2.2 folder (v8; default: ./node_modules/mathjax-full, or $MATHJAX_FULL)")
+    ap.add_argument("--renderer", default="", help="the math renderer script (v8; default 'Step 11 - render math 27 Nov 2026_v1.js' beside this file)")
+    ap.add_argument("--block-kb", type=int, default=192, help="size of one block of the template store before packing, in kilobytes (v8; default 192)")
+    ap.add_argument("--flatten", action="store_true", help="flatten the formulas' nested groups: about half the page elements and a third less memory with many layers open, but a few formulas then differ from v7 by antialiasing in a few edge pixels (v8; default off: every formula pixel for pixel as on v7)")
+    ap.add_argument("--math-cache", default="", help="a file in which to keep the typeset formulas, so a rebuild with the same paper text skips the typesetting (v8; default: none)")
+    ap.add_argument("--cache-blocks", type=int, default=48, help="unpacked blocks the page keeps in memory (v8; default 48)")
     if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(2)
@@ -1286,27 +1918,37 @@ def options():
     return a
 
 
+T_START = 0.0
+
+
 def main():
+    import os, time
+    global T_START
+    T_START = time.time()
     a = options()
     src, prefix = a.source, a.prefix
+    say("stage 1 of 5: reading and checking the paper source " + os.path.basename(src))
     header, sections, perr = parse(src)
     errs, warns, ids = audit(header, sections, perr)
     with open(prefix + " - expert layer.md", "w", encoding="utf-8") as fh:
         fh.write(expert_md(header, sections))
-    page = layered_html(header, sections, ids)
     kids = {n.nid: [k.nid for k in n.kids] for n in all_nodes(sections)}
-    page = page.replace("@@KIDS@@", "Object.assign(kidsOf," + json.dumps(kids).replace("</", "<\\/") + ");")
     if not a.date:
         m_ = re.search(r"(\d{1,2} [A-Z][a-z]{2,8} \d{4})", os.path.basename(a.source))
         a.date = m_.group(1) if m_ else ""
     lic = '<a href="%s" rel="license">%s</a>' % (html.escape(a.license_url), html.escape(a.license))
     where = ('The current version is always at <a href="%s">%s</a>.' % (html.escape(a.canonical_url), html.escape(a.canonical_url))) if a.canonical_url else "The current version is published by the author; a saved or printed copy may be out of date."
     notice = "&copy; %s %s. Licensed under %s: you may share it with credit, but not change it or use it commercially. This is version %s%s. %s The official versions and their SHA-256 fingerprints are listed in the repository." % (html.escape(a.year), html.escape(a.holder), lic, html.escape(a.version), (", " + html.escape(a.date)) if a.date else "", where)
-    footer = "Version %s%s \u00b7 \u00a9 %s %s \u00b7 %s%s" % (a.version, (" (" + a.date + ")") if a.date else "", a.year, a.holder.split(";")[0], a.license, (" \u00b7 current version: " + a.canonical_url) if a.canonical_url else "")
+    footer = "Version %s%s · © %s %s · %s%s" % (a.version, (" (" + a.date + ")") if a.date else "", a.year, a.holder.split(";")[0], a.license, (" · current version: " + a.canonical_url) if a.canonical_url else "")
     fbcfg = {"version": a.version, "repo": a.feedback_repo, "email": a.feedback_email, "limit": 7000, "notice": notice, "footer": footer}
-    page = page.replace("@@FBCFG@@", json.dumps(fbcfg).replace("</", "<\\/"), 1)   # v5: first occurrence, before the paper text
-    with open(prefix + " - layered.html", "w", encoding="utf-8") as fh:
+    say("stage 2 of 5: typesetting every formula (once, here, not in the reader's browser)")
+    page, data, tpl, out, store = build_page(a, header, sections, ids, kids, fbcfg, notice)
+    say("stage 3 of 5: writing the page, the expert layer and the audit")
+    a._build = (header, sections, ids, kids, fbcfg, notice)
+    html_path = a.html_name or (prefix + " - layered.html")
+    with open(html_path, "w", encoding="utf-8") as fh:
         fh.write(page)
+    say("wrote %s (%.1f MB)" % (os.path.basename(html_path), os.path.getsize(html_path) / 1e6))
     with open(prefix + " - audit.md", "w", encoding="utf-8") as fh:
         fh.write(audit_md(sections, errs, warns, ids, src))
     nodes = list(all_nodes(sections))
@@ -1314,10 +1956,30 @@ def main():
     print("nodes: %d   anchors: %d   deepest: %d layers   errors: %d   warnings: %d" % (
         len(nodes), sum(len(n.anchors()) for n in nodes), d, len(errs), len(warns)))
     print("feedback: version %s   repository %s   email %s" % (a.version, a.feedback_repo, a.feedback_email or "(none: email button hidden)"))
+    print("formulas: %s typeset with MathJax %s (SVG, shared glyph cache)   templates: %d in %d blocks" % (
+        format(out["formulas"], ","), out["mathjax"], len(tpl), len(store["blocks"])))
     for node, m in errs:
         print("ERROR  " + ("%s (line %d): " % (node.nid, node.line) if node else "") + m)
     for node, m in warns:
         print("warn   " + ("%s (line %d): " % (node.nid, node.line) if node else "") + m)
+    if a.no_pdf:
+        say("stage 4 of 5: the PDF is skipped (--no-pdf)")
+    else:
+        say("stage 4 of 5: the PDF of the whole document with every layer open")
+        # The PDF is printed from a copy of the page whose formulas are typeset as CHTML (HTML with MathJax's
+        # own fonts embedded): a PDF of SVG formulas holds every letter as a drawn path (about 210 KB a page,
+        # several hundred megabytes in all), while CHTML letters are text in an embedded font (about 19 KB a page).
+        import tempfile
+        say("typesetting the formulas again as CHTML, for the PDF")
+        page2, _, _, _, _ = build_page(a, header, sections, ids, kids, fbcfg, notice, "chtml")
+        tmpd = tempfile.mkdtemp(prefix="pdfpage-v8-")
+        pdf_html = os.path.join(tmpd, os.path.basename(html_path))
+        with open(pdf_html, "w", encoding="utf-8") as fh:
+            fh.write(page2)
+        build_pdf(a, pdf_html, prefix + " - everything open.pdf", len(data["secs"]))
+        import shutil
+        shutil.rmtree(tmpd, ignore_errors=True)
+    say("stage 5 of 5: done")
     sys.exit(1 if errs else 0)
 
 

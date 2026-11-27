@@ -1,6 +1,6 @@
 # The Riemann Hypothesis and GRH for Dirichlet L-functions: a human-language proof from the compact Lean proof
 
-**Arnoldo Miranda**
+**Arnoldo Miranda, with the assistance of Claude (Anthropic) through Cowork**
 
 ## 1. Introduction
 
