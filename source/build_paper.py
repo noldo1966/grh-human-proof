@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Step 151 - build paper, v2 (23 Nov 2026).
+New in v7 (27 Nov 2026): a notice under the author (copyright, license CC BY-NC-ND 4.0, version and date, where the
+current version is) and a short footer on every sheet, so saved or printed copies carry them; options --holder,
+--year, --license, --license-url, --date, --canonical-url. The paper text and data are unchanged.
 
 Builds three outputs from ONE paper source file (rule 1: one source of truth):
   1. the expert paper: the top layer only, to read straight through (Markdown);
@@ -10,17 +13,43 @@ Builds three outputs from ONE paper source file (rule 1: one source of truth):
   3. the audit: every node, its status, what was read for it, and every rule it breaks (Markdown).
 
 Usage:
-  python3 "Step 151 - build paper 20 Nov 2026_v2.py" SOURCE.txt OUTPUT_PREFIX
+  python3 "Step 11 - build paper 26 Nov 2026_v6.py" SOURCE.txt OUTPUT_PREFIX [--version v22]
+          [--feedback-repo OWNER/REPO] [--feedback-email ADDRESS]
+  --version          the page version written into every reader report (default: the _vN in the
+                     source file name, for example v22)
+  --feedback-repo    the GitHub repository that receives reports (default noldo1966/grh-human-proof)
+  --feedback-email   the address for reports by email (default empty: the email button is hidden)
 The exit code is 1 if the audit finds an error, so a gap cannot pass silently.
 
 The source format is specified in "Step 151 - plan for the layered paper 20 Nov 2026_v2.md", Section 2.
 New in v2: inline anchors [[text|id]], a shared-definitions section (#= heading), header lines
 (= key: value), the '! terms:' key, and the Letter-page layout.
+New in navigation v4 (26 Nov 2026): Back (and Back to the start, and the browser Back) closes the layers
+that the jumps opened, so (+) shows again; Forward reopens them.
+New in generator v6, a lighter page (27 Nov 2026): the page typesets each layer only when it is first
+shown, not the whole paper at load. At load it typesets the top layer, then shows the page; a layer opened
+for the first time is typeset, the pages are laid out again, and only then does the page jump to it.
+Typeset layers are kept, so reopening is instant; rows of closed layers are let go and rebuilt from the
+typeset templates. "Open every layer" typesets in batches with its progress shown; Print waits for any
+typesetting still under way. A search box in the top bar ("Find in every layer", / to focus) finds words
+or TeX in every layer, open or closed; going to a match opens the layers on its path, and Back closes them.
+The paper text (data, templates, expert layer, audit) is exactly as in v5.
+New in generator v5, reader feedback (26 Nov 2026): beside the pink (+) of every line, a check mark in a
+box ("Comment on this line") opens a small panel at that line. The reader picks the kind of problem, writes
+an explanation and an optional fix, and sends the report as a prefilled GitHub issue (form correction.yml)
+or by email. The step id, paragraph, layer path, page version and first words of the line are filled in
+by the page. The paper text (data, templates, expert layer, audit) is exactly as in v3 and v4.
+New in navigation v3 (26 Nov 2026): a pink "Back" button in the top bar (always in view) and a larger,
+pink-bordered floating box; the clicked row is found again by its key after re-pagination;
+anchors inside theorem titles become links, and author notes show an anchor as its words.
+New in navigation v2 (26 Nov 2026): after a layer is opened, the page scrolls to the opened text and
+highlights it; a "Back to where you were" button (and the browser Back button) returns to the clicked line.
 
 The text font is Computer Modern Unicode Serif (CMU Serif, SIL Open Font License 1.1), embedded below
 as a subset covering Latin text; the mathematics is drawn by MathJax 3 from the jsDelivr network.
 """
 import base64
+import os
 import html
 import json
 import re
@@ -390,6 +419,10 @@ def para_html(block, nanchor_start):
     """One paragraph (or list) of a node. Returns (html, classes, anchors-in-order)."""
     found = []
     cls = []
+
+    def anchor_sub(m):
+        found.append(m.group(2))
+        return "\x01%d\x02%s\x03" % (nanchor_start + len(found) - 1, m.group(1))
     thm = THM.match(block)
     head = ""
     if thm:
@@ -400,7 +433,8 @@ def para_html(block, nanchor_start):
             cls.append("it")
         head = '<span class="th">%s %s.</span>%s ' % (kind, num, "")
         if paren.strip():
-            head = '<span class="th">%s %s</span> %s. ' % (kind, num, html.escape(paren.strip(), quote=False))
+            pt, pkeep = protect_math(ANCHOR.sub(anchor_sub, paren.strip()))   # v3: anchors in titles become links
+            head = '<span class="th">%s %s</span> %s. ' % (kind, num, restore_math(md_span(html.escape(pt, quote=False)), pkeep))
     else:
         pm = PROOF.match(block)
         if pm:
@@ -408,10 +442,6 @@ def para_html(block, nanchor_start):
             block = block[pm.end():]
             head = "<i>%s</i> " % html.escape(word, quote=False)
             cls.append("pf")
-
-    def anchor_sub(m):
-        found.append(m.group(2))
-        return "\x01%d\x02%s\x03" % (nanchor_start + len(found) - 1, m.group(1))
     block = ANCHOR.sub(anchor_sub, block)
     block, keep = protect_math(block)
     esc = html.escape(block, quote=False)
@@ -432,8 +462,8 @@ def para_html(block, nanchor_start):
             parts.append(md_span(" ".join(l.strip() for l in ls)))
     if runs and runs[0][0]:
         cls.append("list")
-    body = "".join(parts)
-    body = restore_math(body, keep)
+    body = head + restore_math("".join(parts), keep)
+    head = ""
     body = re.sub(r"\x01(\d+)\x02(.*?)\x03",
                   lambda m: '<span class="ak" data-k="%s">%s<span class="akp" aria-hidden="true">+</span></span>' % (
                       m.group(1), m.group(2)), body)
@@ -466,7 +496,7 @@ def notes_html(n):
         notes.append("<b>Subject:</b> " + html.escape(n.label))
     for k, name in (("read", "Read"), ("cite", "Citation"), ("break", "Open break"), ("note", "Note"), ("terms", "Terms defined")):
         if n.meta.get(k):
-            t, keep = protect_math(n.meta[k])
+            t, keep = protect_math(ANCHOR.sub(lambda m: m.group(1), n.meta[k]))   # v3: no raw [[...]] in notes
             notes.append("<b>%s:</b> %s" % (name, restore_math(md_span(html.escape(t, quote=False)), keep)))
     return " · ".join(notes) + ' · <span class="nid">%s</span>' % html.escape(n.nid)
 
@@ -523,11 +553,32 @@ window.MathJax={tex:{inlineMath:[['$','$']],displayMath:[['$$','$$']],tags:'none
  svg:{fontCache:'none'},
  startup:{typeset:false,pageReady:()=>MathJax.startup.defaultPageReady().then(()=>window.__mathReady&&window.__mathReady())}};
 </script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async onerror="window.__mathFailed=1;window.__mathFail&&window.__mathFail()"></script>
 </head><body>
 <div id="bar"><span class="hint">Rest the pointer on a line: a <b class="pk">+</b> appears in the right margin and opens the layer under the line. A term or symbol with a dotted underline opens its own layer. Every layer has its own <b class="pk">+</b> marks.</span>
-<span class="btns"><button id="all">Open every layer</button><button id="none">Close every layer</button><button id="notes">Author notes: hidden</button><button id="zo">&minus;</button><button id="zi">+</button><button id="pr">Print</button></span></div>
+<span class="srch" role="search"><input id="sq" type="search" placeholder="Find in every layer (press /)" aria-label="Find in every layer" title="Find words or TeX in every layer, open or closed. Enter: next place; Shift-Enter: previous; Escape: clear." autocomplete="off" spellcheck="false"><button id="sprev" type="button" title="Previous place (Shift-Enter)">&#9650; Previous</button><button id="snext" type="button" title="Next place (Enter)">&#9660; Next</button><span id="scount" aria-live="polite"></span></span>
+<span class="btns"><button id="barback" type="button" hidden>&#8592; Back</button><button id="all">Open every layer</button><button id="none">Close every layer</button><button id="notes">Author notes: hidden</button><button id="zo">&minus;</button><button id="zi">+</button><button id="pr">Print</button></span></div>
 <div id="stage"><div id="pages"></div></div>
+<div id="lzstat" role="status" aria-live="polite">Typesetting&hellip;</div>
+<div id="nav" hidden><button id="navback" type="button"><b>Back to where you were</b><span id="navlab"></span></button><button id="navstart" type="button" hidden><b>Back to the start</b></button></div>
+<script type="application/json" id="fbcfg">@@FBCFG@@</script>
+<div id="fbp" hidden role="dialog" aria-labelledby="fbh"><button id="fbclose" type="button" aria-label="Close" title="Close (Escape)">&times;</button>
+<div id="fbh">Comment on this line</div>
+<div class="fbsub">Filled in by the page:</div>
+<dl class="fbauto"><dt>Step id</dt><dd id="fb_step"></dd><dt>Paragraph</dt><dd id="fb_para"></dd><dt>Layer path</dt><dd id="fb_path"></dd><dt>Page version</dt><dd id="fb_ver"></dd><dt>Line</dt><dd id="fb_line"></dd></dl>
+<label for="fb_kind">What is wrong</label>
+<select id="fb_kind"><option value="">Choose one</option><option>false step</option><option>missing step or gap</option><option>unclear</option><option>notation</option><option>typo</option><option>other</option></select>
+<label for="fb_expl">Explanation <span class="fbhint">(TeX allowed: put math between $ signs)</span></label>
+<textarea id="fb_expl" rows="5" spellcheck="true"></textarea>
+<label for="fb_fix">Suggested fix <span class="fbhint">(optional)</span></label>
+<textarea id="fb_fix" rows="3" spellcheck="true"></textarea>
+<label for="fb_contact">Name and contact <span class="fbhint">(optional)</span></label>
+<input id="fb_contact" type="text" autocomplete="name">
+<label class="fbchk"><input id="fb_credit" type="checkbox"> You may credit me by name in the public Corrections list</label>
+<div id="fb_long" class="fbnote"></div>
+<div class="fbbtns"><a id="fb_gh" class="fbsend" href="#" target="_blank" rel="noopener">Send on GitHub</a><a id="fb_mail" class="fbsend" href="#">Send by email</a></div>
+<div id="fbmsg" class="fbnote" role="status"></div>
+</div>
 <div id="tpl" aria-hidden="true">@@TPL@@</div>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>@@JS@@</script>
@@ -545,6 +596,9 @@ html,body{margin:0;background:#8a9297}
 #bar .pk{color:#ff6fa3}
 #bar button{font:600 12.5px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;background:#2f3f47;color:#eef3f5;border:1px solid #4b5f69;border-radius:5px;padding:5px 9px;margin-left:4px;cursor:pointer}
 #bar button:hover{background:#3d525c}
+#bar #barback{background:#c2185b;border-color:#ff6fa3;color:#fff}
+#bar #barback:hover{background:#d81b60}
+#bar button[hidden]{display:none}
 #stage{padding:22px 0 60px}
 #pages{transform-origin:top left;margin:0 auto}
 .sheet{position:relative;width:8.5in;height:11in;background:#fff;color:#111;margin:0 0 .28in;box-shadow:0 2px 10px rgba(0,0,0,.35);overflow:hidden;
@@ -572,6 +626,9 @@ html,body{margin:0;background:#8a9297}
 .row.sub{text-align:left;padding-top:6.95pt;text-indent:0}
 .row.title{hyphens:none;-webkit-hyphens:none;text-align:center;font-size:17pt;line-height:21pt;padding-top:.35in;padding-bottom:12pt;text-indent:0}
 .row.author{text-align:center;font-size:10pt;padding-bottom:22pt}
+.notice{text-align:center;font-size:8pt;line-height:11pt;color:#555;padding:0 .3in 20pt;text-indent:0;hyphens:none;-webkit-hyphens:none}
+.notice a{color:inherit}
+.ft{position:absolute;left:1.65in;width:5.15in;top:10.05in;font-size:7pt;line-height:9pt;color:#777;text-align:center;letter-spacing:.02em}
 .row.author .by{font-style:normal}.row.author .nm{font-variant:small-caps;letter-spacing:.02em}
 .row.tochead{text-align:center;padding-bottom:6pt;text-indent:0}
 .row.toc{display:flex;text-align:left;font-size:10pt}
@@ -593,6 +650,56 @@ code{font:8.5pt ui-monospace,Menlo,monospace}
 .ak.on{border-bottom:1pt solid var(--acc)}
 .ak.cyc{border-bottom:none;cursor:default}.ak.cyc .akp{display:none}
 @media (hover:none){.lp{opacity:.55}.ak .akp{opacity:.7}}
+#nav{position:fixed;right:16px;bottom:16px;z-index:7;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:13px/1.3 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+#nav[hidden],#nav button[hidden]{display:none}
+#nav button{font-size:14px!important;display:flex;flex-direction:column;align-items:flex-start;max-width:340px;text-align:left;font:inherit;background:#1e2a30;color:#eef3f5;border:1px solid #4b5f69;border-radius:7px;padding:7px 11px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#nav button:hover{background:#2f3f47}
+#navback{border:2px solid #ff6fa3!important}
+#nav b{font-weight:600}
+#navlab{font-size:11.5px;color:#b9c8ce;max-width:316px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#navlab:empty{display:none}
+@keyframes navhl{0%{background-color:rgba(255,206,84,0)}12%{background-color:rgba(255,206,84,.42)}65%{background-color:rgba(255,206,84,.42)}100%{background-color:rgba(255,206,84,0)}}
+.row.navhl{animation:navhl 1.5s ease-out}
+/* reader feedback (v5): the check mark in a box beside (+), and its panel */
+.fb{position:absolute;right:-.8in;top:-1pt;width:.25in;height:.25in;padding:0;margin:0;border:0;background:transparent;color:var(--acc);cursor:pointer;opacity:.3;transition:opacity .12s;text-indent:0;line-height:0;border-radius:3px}
+.fb svg{display:block;width:100%;height:100%;pointer-events:none}
+.row:hover>.fb,.fb:focus-visible,.fb.on{opacity:1}
+.fb.on svg rect{fill:var(--acc)}.fb.on svg path{stroke:#fff}
+@media (hover:none){.fb{opacity:.55}}
+#fbp{position:absolute;z-index:4;width:470px;max-width:calc(100vw - 16px);background:#fff;color:#1e2a30;border:2px solid var(--acc);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.35);
+ font:13px/1.4 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;padding:10px 12px 12px;text-align:left}
+#fbp[hidden]{display:none}
+#fbh{font-weight:700;font-size:14px;color:var(--acc);margin:0 26px 4px 0}
+#fbclose{position:absolute;top:5px;right:7px;width:26px;height:26px;border:1px solid #c9d3d7;border-radius:5px;background:#fff;color:#1e2a30;font:700 16px/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;cursor:pointer;padding:0}
+#fbclose:hover{background:#f0f3f4}
+#fbp .fbsub{font-size:11.5px;color:#5b6b72;margin:2px 0 2px}
+#fbp .fbauto{margin:0 0 6px;padding:5px 8px;background:#f3f5f6;border:1px solid #d5dde0;border-radius:5px;font-size:12px;display:grid;grid-template-columns:7.2em 1fr;gap:1px 8px}
+#fbp .fbauto dt{font-weight:600;color:#45545b}
+#fbp .fbauto dd{margin:0;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;word-break:break-word;overflow-wrap:anywhere}
+#fbp label{display:block;margin:7px 0 2px;font-weight:600}
+#fbp .fbhint{font-weight:400;color:#5b6b72;font-size:12px}
+#fbp select,#fbp textarea,#fbp input[type=text]{display:block;width:100%;box-sizing:border-box;font:12.5px/1.35 ui-monospace,Menlo,monospace;border:1px solid #b9c3c8;border-radius:5px;padding:4px 6px;background:#fff;color:#111}
+#fbp select{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px}
+#fbp textarea{resize:vertical}
+#fbp label.fbchk{font-weight:400;display:flex;gap:6px;align-items:flex-start;margin-top:8px}
+#fbp label.fbchk input{margin:2px 0 0}
+#fbp .fbbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#fbp a.fbsend{display:inline-block;background:#c2185b;color:#fff;border:1px solid #ff6fa3;border-radius:6px;padding:6px 12px;font-weight:600;text-decoration:none;cursor:pointer}
+#fbp a.fbsend:hover{background:#d81b60}
+#fbp a.fbsend[hidden]{display:none}
+#fbp .fbnote{font-size:12px;color:#7a2a00;margin-top:6px}
+#fbp .fbnote:empty{display:none}
+/* lighter page (v6): the status line, the page hidden until the top layer is typeset, and the search box */
+#lzstat{position:fixed;left:12px;bottom:12px;z-index:6;font:12px/1.3 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#eef3f5;background:rgba(30,42,48,.88);border-radius:5px;padding:4px 9px;pointer-events:none}
+#lzstat[hidden]{display:none}
+body:not(.lzshow) #pages{visibility:hidden}
+#bar .srch{display:flex;align-items:center;gap:4px;flex:1 1 300px;max-width:520px}
+#bar #sq{flex:1 1 160px;min-width:120px;font:13px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;padding:4px 8px;border:1px solid #4b5f69;border-radius:5px;background:#f6f8f9;color:#111}
+#bar #sq:focus{outline:2px solid #ff6fa3;outline-offset:0}
+#bar .srch button{margin-left:0;white-space:nowrap}
+#scount{font-size:12px;color:#b9c8ce;min-width:5.5em;white-space:nowrap}
+mark.hit{background:rgba(255,206,84,.75);color:inherit;border-radius:2px;padding:0}
+#tpl .tp.ts{display:none}
 #tpl{position:absolute;left:-10000px;top:0;width:5.15in;visibility:hidden;font-family:"CMU Serif",Georgia,serif;font-size:10pt;line-height:13.9pt}
 @page{size:letter;margin:0}
 @media print{
@@ -601,6 +708,9 @@ code{font:8.5pt ui-monospace,Menlo,monospace}
  #pages{transform:none!important;width:auto!important;margin:0!important}
  .sheet{margin:0;box-shadow:none;break-after:page;page-break-after:always}
  .lp,.akp{display:none!important}.ak{border-bottom:none}
+ #nav{display:none!important}.row.navhl{animation:none!important;background-color:transparent!important}
+ .fb,#fbp{display:none!important}
+ #lzstat{display:none!important}body #pages{visibility:visible!important}mark.hit{background:none!important}
 }
 """
 
@@ -611,27 +721,38 @@ const N=D.nodes, M=D.meta;
 const open=new Set();            // keys: inst|L (line layer) and inst|aK (anchor K)
 let rows=new Map();              // row cache: key -> element
 let scale=1;
+let segs=new Map();              // open key -> [first row, last row] of its content in the last sequence
 const tplOf={};
+const FBSVG='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M7.2 12.4l3.3 3.3L17 9.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 document.querySelectorAll('#tpl .tp').forEach(t=>{tplOf[t.dataset.n+'|'+t.dataset.p]=t;});
+const FBTXT={};                  // v5: the first words of every line, with the TeX source, read before MathJax runs
+document.querySelectorAll('#tpl .tp').forEach(t=>{if(t.dataset.p!=='n')FBTXT[t.dataset.n+'|'+t.dataset.p]=fbText(t,260);});
+function fbText(t,max){            // plain text of a template, TeX kept, the (+) marks of anchors left out
+  let s='';const w=document.createTreeWalker(t,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode:n=>n.nodeType===1&&n.classList.contains('akp')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  for(let n=w.nextNode();n&&s.length<max;n=w.nextNode()){if(n.nodeType===3)s+=n.nodeValue;else if(/^(LI|P|BR|DIV)$/.test(n.tagName))s+=' ';}
+  return s.replace(/\s+/g,' ').trim();
+}
 function el(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
 function clone(nid,p){const t=tplOf[nid+'|'+p];const d=el('div');if(t)d.innerHTML=t.innerHTML;return d;}
 
 function nodeRow(inst,nid,p,depth){
   const key=inst+'#'+p;let r=rows.get(key);
+  if(r&&r._raw&&LZ.ts.has(nid+'|'+p))r=null;      // v6: built before its template was typeset: build it again
   if(!r){
     r=el('div','row');const c=clone(nid,p);while(c.firstChild)r.appendChild(c.firstChild);
     r.dataset.inst=inst;r.dataset.nid=nid;r.dataset.p=p;
     const cl=N[nid].pc[p];if(cl)cl.split(' ').forEach(x=>x&&r.classList.add(x));
     if(p===0&&N[nid].line.length){const b=el('button','lp','+');b.type='button';b.setAttribute('aria-label','Open the layer under this line');b.dataset.key=inst+'|L';r.appendChild(b);}
-    rows.set(key,r);
+    {const f=el('button','fb',FBSVG);f.type='button';f.title='Comment on this line';f.setAttribute('aria-label','Comment on this line');r.appendChild(f);}
+    r._raw=!LZ.ts.has(nid+'|'+p);rows.set(key,r);
   }
   r.classList.toggle('d0',depth===0);r.classList.toggle('dl',depth>0);
   r.style.setProperty('--dd',Math.min(depth,12));
   return r;
 }
 function noteRow(inst,nid,depth){
-  const key=inst+'#n';let r=rows.get(key);
-  if(!r){r=el('div','row note');const c=clone(nid,'n');while(c.firstChild)r.appendChild(c.firstChild);rows.set(key,r);}
+  const key=inst+'#n';let r=rows.get(key);if(r&&r._raw&&LZ.ts.has(nid+'|n'))r=null;
+  if(!r){r=el('div','row note');const c=clone(nid,'n');while(c.firstChild)r.appendChild(c.firstChild);r._raw=!LZ.ts.has(nid+'|n');rows.set(key,r);}
   r.style.setProperty('--dd',Math.min(depth,12));return r;
 }
 function emit(nid,inst,depth,anc,out){
@@ -649,23 +770,25 @@ function emit(nid,inst,depth,anc,out){
     });
     n.a.forEach((a,k)=>{
       if(a.p!==p||anc2.has(a.t)||!N[a.t]||!open.has(inst+'|a'+k))return;
-      const s=out.length;emit(a.t,inst+'/a'+k+':'+a.t,depth+1,anc2,out);mark(out,s);
+      const s=out.length;emit(a.t,inst+'/a'+k+':'+a.t,depth+1,anc2,out);mark(out,s,inst+'|a'+k);
     });
   }
   const lb=rows.get(inst+'#0')&&rows.get(inst+'#0').querySelector(':scope>.lp');
   if(lb){const on=open.has(inst+'|L');lb.classList.toggle('on',on);lb.textContent=on?'−':'+';lb.setAttribute('aria-expanded',on);}
-  if(open.has(inst+'|L')){const s=out.length;n.line.forEach(k=>emit(k,inst+'/'+k,depth+1,anc2,out));mark(out,s);}
+  if(open.has(inst+'|L')){const s=out.length;n.line.forEach(k=>emit(k,inst+'/'+k,depth+1,anc2,out));mark(out,s,inst+'|L');}
   if(depth>0&&n.np){const first=rows.get(inst+'#0');if(first)first.classList.add('nf');}
 }
-function mark(out,s){
+function mark(out,s,key){
   const seg=out.slice(s).filter(r=>!r.classList.contains('note'));
   if(seg.length){seg[0].classList.add('lfirst');seg[seg.length-1].classList.add('llast');}
+  if(key&&seg.length)segs.set(key,[seg[0],seg[seg.length-1]]);
 }
 function fixed(key,cls,html){let r=rows.get(key);if(!r){r=el('div','row d0 '+cls,html);rows.set(key,r);}return r;}
 function sequence(){
-  const out=[];
+  const out=[];segs=new Map();
   out.push(fixed('@title','title',esc(M.title)));
   if(M.author)out.push(fixed('@author','author','<span class="by">By</span> <span class="nm">'+esc(M.author)+'</span>'));
+  if(FB.notice)out.push(fixed('@notice','notice',FB.notice));   // v7: copyright, license, version and where the current version is
   out.push(fixed('@tochead','tochead','Contents'));
   D.secs.forEach((s,i)=>{const r=fixed('@toc'+i,'toc'+(i===D.secs.length-1?' tocend':''),'<span class="tt">'+(s.num?s.num+'. ':'')+esc(s.name)+'</span><span class="tn"></span>');out.push(r);});
   D.secs.forEach((s,i)=>{
@@ -680,17 +803,28 @@ function newSheet(container,idx){
   const sh=el('div','sheet '+(odd?'odd':'even'));
   const rh=el('div','rh');
   if(idx>0){rh.innerHTML=(odd?esc(M.running):esc(M.author))+'<span class="pn">'+pn+'</span>';}
-  sh.appendChild(rh);const b=el('div','body');sh.appendChild(b);container.appendChild(sh);return b;
+  sh.appendChild(rh);if(FB.footer){const ft=el('div','ft');ft.textContent=FB.footer;sh.appendChild(ft);}   // v7
+  const b=el('div','body');sh.appendChild(b);container.appendChild(sh);return b;
 }
 function paginate(focus){
   let before=null;if(focus&&focus.isConnected)before=focus.getBoundingClientRect().top;
   const seq=sequence();
-  const pages=document.getElementById('pages');
-  const fresh=el('div');fresh.id='pages';fresh.style.transform=pages.style.transform;fresh.style.width=pages.style.width;
-  pages.replaceWith(fresh);
-  let idx=0,body=newSheet(fresh,idx);
+  const fresh=document.getElementById('pages');
+  // v6: rows before the first changed row (same element, same height) keep their sheets. The sheet that
+  // holds the row before the change, and the one before it, are laid out again, so every decision that a
+  // later row could change is made again, exactly as before.
+  const P=LZ.pg;let s=0;
+  if(LZ.reuse&&P&&P.scale===scale&&fresh.children.length===P.starts.length){
+    let d=0;const n=Math.min(seq.length,P.seq.length);
+    while(d<n&&seq[d]===P.seq[d]&&seq[d].isConnected&&seq[d].getBoundingClientRect().height===P.h[d])d++;
+    if(d>0)s=Math.max(0,P.sheetOf[d-1]-1);
+    while(s>0&&P.carried[s])s--;
+  }
+  const i0=s?P.starts[s]:0,starts=s?P.starts.slice(0,s):[],carried=s?P.carried.slice(0,s):[],sheetOf=s?P.sheetOf.slice(0,i0):[];
+  while(fresh.children.length>s)fresh.lastElementChild.remove();
+  let idx=s,body=newSheet(fresh,idx);starts.push(i0);carried.push(false);
   const over=()=>body.scrollHeight>body.clientHeight;
-  for(let i=0;i<seq.length;i++){
+  for(let i=i0;i<seq.length;i++){
     const r=seq[i];body.appendChild(r);
     if(over()&&body.children.length>1){
       body.removeChild(r);
@@ -698,64 +832,463 @@ function paginate(focus){
       const last=body.lastElementChild;
       const carry=[];if(last&&(last.classList.contains('sec')||last.classList.contains('sub'))&&body.children.length>1){body.removeChild(last);carry.push(last);}
       idx++;body=newSheet(fresh,idx);carry.forEach(c=>body.appendChild(c));body.appendChild(r);
+      starts.push(i-carry.length);carried.push(carry.length>0);if(carry.length)sheetOf[i-1]=idx;
     }
+    sheetOf[i]=idx;
   }
   // contents: page numbers
   D.secs.forEach((s,i)=>{const h=rows.get('@sec'+i),t=rows.get('@toc'+i);if(h&&t){const sh=h.closest('.sheet');const n=[...fresh.children].indexOf(sh);t.querySelector('.tn').textContent=M.first+n;}});
   applyScale();
+  LZ.pg={seq:seq,h:seq.map(r=>r.getBoundingClientRect().height),scale:scale,starts:starts,carried:carried,sheetOf:sheetOf};
   if(before!=null&&focus.isConnected){window.scrollBy(0,focus.getBoundingClientRect().top-before);}
+  if(LZ.discard)for(const [k,r] of rows)if(k[0]!=='@'&&!r.isConnected)rows.delete(k);   // v6: closed layers are rebuilt from the typeset templates
 }
 function applyScale(){
   const p=document.getElementById('pages');
   p.style.transform='scale('+scale+')';p.style.width=(8.5*96)+'px';
   const h=p.scrollHeight;document.getElementById('stage').style.height=(h*scale+80)+'px';
   p.style.marginLeft=Math.max(8,(document.documentElement.clientWidth-8.5*96*scale)/2)+'px';
+  if(fbOpenFlag)fbPlace(false);
 }
 function fit(){scale=Math.max(.45,Math.min(1.6,(document.documentElement.clientWidth-40)/(8.5*96)));}
 document.addEventListener('click',e=>{
   const b=e.target.closest('.lp');
-  if(b){toggle(b.dataset.key);paginate(b.closest('.row'));return;}
+  if(b){const k=b.dataset.key,opening=!open.has(k),row=b.closest('.row'),rk=rowKey(row);toggle(k);
+    lzRun(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);paginate(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),'');});return;}
   const a=e.target.closest('.ak');
-  if(a&&!a.classList.contains('cyc')&&a.dataset.key){toggle(a.dataset.key);paginate(a.closest('.row'));return;}
+  if(a&&!a.classList.contains('cyc')&&a.dataset.key){const k=a.dataset.key,opening=!open.has(k),row=a.closest('.row'),rk=rowKey(row),w=akText(a);toggle(k);
+    lzRun(opening,()=>{const r0=(row&&row.isConnected)?row:findRow(rk);paginate(r0);if(opening)navJump(k,(row&&row.isConnected)?row:findRow(rk),w);});return;}
 });
 function toggle(k){if(open.has(k))open.delete(k);else open.add(k);}
-function openAll(){
-  open.clear();const seen=new Set();
+function openAll(S){
+  S=S||open;S.clear();const seen=new Set();
   function go(nid,inst,anc){
     const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
     n.a.forEach((a,k)=>{
       if(anc2.has(a.t)||!N[a.t])return;
       const shared=!isKid(nid,a.t);
       if(shared&&seen.has(a.t))return; if(shared)seen.add(a.t);
-      open.add(inst+'|a'+k);go(a.t,inst+'/a'+k+':'+a.t,anc2);
+      S.add(inst+'|a'+k);go(a.t,inst+'/a'+k+':'+a.t,anc2);
     });
-    if(n.line.length){open.add(inst+'|L');n.line.forEach(k=>go(k,inst+'/'+k,anc2));}
+    if(n.line.length){S.add(inst+'|L');n.line.forEach(k=>go(k,inst+'/'+k,anc2));}
   }
   D.secs.forEach(s=>s.nodes.forEach(nid=>go(nid,nid,new Set())));
 }
 const kidsOf={};
+// ---- lighter page (generator v7): typeset each layer only when it is first shown ----
+const LZ={ready:false,failed:false,shown:false,laid:false,ts:new Set(),busyN:0,waiters:[],job:null,q:Promise.resolve(),inflight:0,discard:true,reuse:true,pg:null,SYNCMAX:600};
+const RAW=new Map();               // template key -> its plain text with the TeX source, read before the template is typeset
+function rawOf(k){let v=RAW.get(k);if(v==null){const t=tplOf[k];v=(t&&!LZ.ts.has(k))?fbText(t,1e9):'';RAW.set(k,v);}return v;}
+const lzStatEl=document.getElementById('lzstat');
+function lzStat(t){if(t==null){lzStatEl.hidden=true;return;}lzStatEl.textContent=t;lzStatEl.hidden=false;}
+function lzBusy(){return LZ.busyN>0||!!LZ.job||(!LZ.shown&&!LZ.failed);}
+function lzIdle(){return lzBusy()?new Promise(r=>LZ.waiters.push(r)):Promise.resolve();}
+function lzWake(){if(lzBusy())return;lzStat(null);const w=LZ.waiters.splice(0);w.forEach(f=>f());}
+function walkKeys(nid,inst,anc,out,notes,S){        // the templates a sequence() with the open set S would show, as emit walks them
+  const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
+  for(let p=0;p<n.np;p++){out.push(nid+'|'+p);if(p===0&&notes)out.push(nid+'|n');
+    n.a.forEach((a,k)=>{if(a.p!==p||anc2.has(a.t)||!N[a.t]||!S.has(inst+'|a'+k))return;walkKeys(a.t,inst+'/a'+k+':'+a.t,anc2,out,notes,S);});}
+  if(S.has(inst+'|L'))n.line.forEach(k=>walkKeys(k,inst+'/'+k,anc2,out,notes,S));
+}
+function lzNeed(S){const out=[],notes=document.body.classList.contains('notes'),seen=new Set();
+  D.secs.forEach(s=>s.nodes.forEach(nid=>walkKeys(nid,nid,new Set(),out,notes,S||open)));
+  return out.filter(k=>!LZ.ts.has(k)&&!seen.has(k)&&(seen.add(k),true));}
+function lzEls(keys){const els=[];for(const k of keys){const t=tplOf[k];if(t&&!LZ.ts.has(k)){rawOf(k);els.push(t);}}return els;}
+function lzDone(keys){keys.forEach(k=>{LZ.ts.add(k);const t=tplOf[k];if(t)t.classList.add('ts');});}   // a typeset template is only copied from: take it out of the layout
+function lzSync(keys){             // typeset now, in this event; false if MathJax must first load an extension (then use lzAsync)
+  if(!LZ.ready||LZ.inflight)return false;const els=lzEls(keys);if(!els.length){lzDone(keys);return true;}
+  try{MathJax.typeset(els);}catch(e){try{MathJax.typesetClear(els);}catch(_){}return false;}
+  try{MathJax.typesetClear(els);}catch(_){}          // MathJax's own records of these formulas are not needed again: let them go
+  lzDone(keys);return true;
+}
+function lzAsync(keys){            // through one queue, so MathJax never runs twice at once
+  const p=LZ.q.then(()=>{const els=lzEls(keys);if(!els.length){lzDone(keys);return;}LZ.inflight++;
+    return MathJax.typesetPromise(els).then(()=>{try{MathJax.typesetClear(els);}catch(_){}lzDone(keys);},e=>{console.error(e);lzDone(keys);}).then(()=>{LZ.inflight--;});});
+  LZ.q=p.catch(()=>{});return p;
+}
+function lzPause(){return new Promise(r=>setTimeout(r,0));}
+async function lzBatches(keys,label,tok){  // in slices of about 40 ms, with the progress shown; false if cancelled
+  const todo=keys.filter(k=>!LZ.ts.has(k)),n=todo.length;let i=0,m=8;
+  LZ.busyN++;
+  try{
+    while(i<n){if(tok&&tok.cancel)return false;
+      lzStat(label(i,n));await lzPause();if(tok&&tok.cancel)return false;
+      const chunk=todo.slice(i,i+m),t0=performance.now();
+      if(!lzSync(chunk))await lzAsync(chunk);
+      i+=chunk.length;const dt=performance.now()-t0;m=Math.max(2,Math.min(200,Math.round(m*(dt>0?40/dt:2))));
+    }
+    return true;
+  }finally{LZ.busyN--;setTimeout(lzWake,0);}
+}
+function lzPct(i,n){return n?Math.floor(100*i/n)+'%':'';}
+function lzRun(need,fn){           // need: false (nothing new is shown), or true: typeset what is shown, then fn
+  if(!need||!LZ.ready){fn();return;}
+  const keys=lzNeed();if(!keys.length){fn();return;}
+  if(keys.length<=LZ.SYNCMAX&&lzSync(keys)){fn();return;}
+  lzBatches(keys,(i,n)=>'Typesetting… '+i+' of '+n+' paragraphs').then(()=>fn());
+}
+function lzTopRow(){               // the first line under the bar, to keep it still while the pages are laid out again
+  const top=barBottom();let best=null;
+  for(const sh of document.getElementById('pages').children){const b=sh.getBoundingClientRect();if(b.bottom<top)continue;
+    for(const r of sh.querySelectorAll('.row[data-inst]')){const rb=r.getBoundingClientRect();if(rb.height&&rb.bottom>top){best=r;break;}}if(best)break;}
+  return best;
+}
+function lzShow(){if(LZ.shown)return;LZ.shown=true;document.body.classList.add('lzshow');document.body.dataset.ready='1';setTimeout(sIndexSoon,50);lzWake();}
+function lzStart(){
+  if(window.__mathFailed){lzFail();return;}
+  if(LZ.ready)return;
+  lzStat('Loading the formulas…');
+  LZ.timer=setTimeout(()=>{if(!LZ.shown){lzShow();lzStat('The formulas are still loading…');}},30000);   // a slow network: show the TeX source meanwhile
+}
+function lzFail(){LZ.failed=true;clearTimeout(LZ.timer);if(LZ.laid)lzShow();lzStat(null);lzWake();}
+window.__mathFail=()=>{if(LZ.laid)lzFail();else LZ.failed=true;};
+window.__mathReady=()=>{
+  LZ.ready=true;
+  const go=()=>{const keys=lzNeed();
+    lzBatches(keys,(i,n)=>'Typesetting… '+lzPct(i,n)).then(()=>{const r=LZ.shown?lzTopRow():null;paginate(r);clearTimeout(LZ.timer);lzShow();document.body.dataset.math='ready';});};
+  if(LZ.laid)go();else{const w=setInterval(()=>{if(LZ.laid){clearInterval(w);go();}},20);}
+};
+function lzCancel(){if(LZ.job){LZ.job.cancel=true;LZ.job=null;setTimeout(lzWake,0);}}
+function lzOpenAll(){
+  lzCancel();
+  if(!LZ.ready){openAll();paginate();return;}
+  const S=new Set();openAll(S);const keys=lzNeed(S),tok=LZ.job={cancel:false};
+  lzBatches(keys,(i,n)=>'Opening every layer: typesetting '+i.toLocaleString('en-US')+' of '+n.toLocaleString('en-US')+' paragraphs ('+lzPct(i,n)+')',tok).then(ok=>{
+    if(!ok||LZ.job!==tok)return;lzStat('Opening every layer: laying out the pages…');
+    setTimeout(()=>{if(LZ.job!==tok)return;open.clear();S.forEach(k=>open.add(k));const r=lzTopRow();paginate(r);LZ.job=null;lzWake();},30);});
+}
+function lzFinishNow(){            // before printing: whatever is shown is typeset now, and the pages laid out
+  if(!LZ.ready)return;const keys=lzNeed();if(!keys.length)return;
+  if(lzSync(keys))paginate(lzTopRow());
+}
+window.__lazy={busy:lzBusy,idle:lzIdle,typeset:LZ.ts,need:lzNeed,cfg:LZ,raw:rawOf};
+// ---- find in every layer (generator v7) ----
+const SR={idx:null,hits:[],cur:-1,q:'',marks:[],tmr:0,build:null};
+const sq=document.getElementById('sq'),sCount=document.getElementById('scount');
+const SGK={'α':'alpha','β':'beta','γ':'gamma','δ':'delta','ε':'epsilon','ζ':'zeta','η':'eta','θ':'theta','ι':'iota','κ':'kappa','λ':'lambda','μ':'mu','ν':'nu','ξ':'xi','π':'pi','ρ':'rho','σ':'sigma','τ':'tau','φ':'phi','ϕ':'phi','χ':'chi','ψ':'psi','ω':'omega','Γ':'Gamma','Δ':'Delta','Θ':'Theta','Λ':'Lambda','Ξ':'Xi','Π':'Pi','Σ':'Sigma','Φ':'Phi','Ψ':'Psi','Ω':'Omega'};
+function sPaths(){                 // for every node, one way to reach it: the layers to open, top first; the tree of steps first, then links
+  const P={},q=[];
+  D.secs.forEach((s,si)=>s.nodes.forEach((nid,ni)=>{if(!P[nid]){P[nid]={inst:nid,keys:[],ord:[si,ni]};q.push(nid);}}));
+  const edges=(nid,tree)=>{const n=N[nid],out=[];if(!n)return out;
+    n.a.forEach((a,k)=>{if(N[a.t]&&(!tree||isKid(nid,a.t)))out.push({t:a.t,seg:'a'+k+':'+a.t,key:'|a'+k,ord:[a.p,k]});});
+    n.line.forEach((c,i)=>{if(N[c])out.push({t:c,seg:c,key:'|L',ord:[1e9,i]});});return out;};
+  const bfs=(tree,start)=>{const qq=start.slice();for(let h=0;h<qq.length;h++){const nid=qq[h],pp=P[nid],anc=new Set(pp.inst.split('/').map(segNid));
+    for(const e of edges(nid,tree)){if(P[e.t]||anc.has(e.t))continue;P[e.t]={inst:pp.inst+'/'+e.seg,keys:pp.keys.concat([pp.inst+e.key]),ord:pp.ord.concat(e.ord)};qq.push(e.t);}}};
+  bfs(true,q);bfs(false,Object.keys(P));
+  return P;
+}
+function sCmp(a,b){for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];return a.length-b.length;}
+function sIndex(){                 // once: every paragraph of every node, in reading order, with its text in lower case
+  if(SR.idx)return SR.idx;const P=sPaths(),idx=[];
+  Object.keys(N).forEach(nid=>{const pp=P[nid];if(!pp)return;for(let p=0;p<N[nid].np;p++){const t=rawOf(nid+'|'+p);if(t)idx.push({nid,p,inst:pp.inst,keys:pp.keys,ord:pp.ord.concat([p,-1]),low:t.toLowerCase()});}});
+  idx.sort((a,b)=>sCmp(a.ord,b.ord));SR.idx=idx;SR.paths=P;return idx;
+}
+function sIndexSoon(){            // after the first paint, in small slices, so the page stays responsive
+  if(SR.idx||SR.build)return;const keys=Object.keys(tplOf).filter(k=>!/\|n$/.test(k));let i=0;
+  SR.build=1;(function step(){const t0=performance.now();while(i<keys.length&&performance.now()-t0<12)rawOf(keys[i++]);
+    if(i<keys.length)setTimeout(step,15);else{sIndex();if(SR.q)sRun(true);}})();
+}
+function sTerms(q){return q.trim().split(/\s+/).filter(Boolean).map(w=>Array.from(w).map(c=>SGK[c]||c).join('').toLowerCase());}
+function sRun(keep){
+  const q=sq.value;SR.q=q;const ts=sTerms(q);const prev=keep&&SR.cur>=0?SR.hits[SR.cur]:null;
+  SR.hits=ts.length?sIndex().filter(e=>ts.every(t=>e.low.indexOf(t)>=0)):[];SR.cur=prev?SR.hits.indexOf(prev):-1;sShow();
+}
+function sShow(){const n=SR.hits.length;
+  sCount.textContent=!SR.q.trim()?'':(n===0?'no match':(SR.cur>=0?(SR.cur+1)+' of '+n:n+(n===1?' place':' places')));}
+function sClearMarks(){SR.marks.forEach(m=>{const p=m.parentNode;if(!p)return;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize();});SR.marks=[];}
+function sMark(r,ts){              // mark the matched words in the line's text (not inside formulas, not in the buttons)
+  const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('mjx-container,svg,.lp,.fb,.akp,mark')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+  for(const n of nodes){const low=n.nodeValue.toLowerCase(),rs=[];
+    ts.forEach(t=>{let i=low.indexOf(t);while(t&&i>=0){rs.push([i,i+t.length]);i=low.indexOf(t,i+t.length);}});
+    rs.sort((a,b)=>a[0]-b[0]);let last=-1;const keep=rs.filter(x=>x[0]>=last&&(last=x[1],true));
+    for(let j=keep.length-1;j>=0;j--){const [a,b]=keep[j];const mid=n.splitText(a);mid.splitText(b-a);const mk=document.createElement('mark');mk.className='hit';mid.replaceWith(mk);mk.appendChild(mid);SR.marks.push(mk);}}
+}
+function sGo(i){
+  if(sq.value!==SR.q)sRun(false);const n=SR.hits.length;if(!n){sShow();return;}
+  SR.cur=((i%n)+n)%n;const h=SR.hits[SR.cur];sShow();sClearMarks();
+  const from=lzTopRow(),fromKey=rowKey(from),fromY=from?from.getBoundingClientRect().top:0;
+  const ks=h.keys.filter(k=>!open.has(k));ks.forEach(k=>open.add(k));
+  lzRun(ks.length>0,()=>{
+    if(ks.length)paginate(fromKey?findRow(fromKey):null);
+    const r=rows.get(h.inst+'#'+h.p);if(!r||!r.isConnected)return;
+    sMark(r,sTerms(SR.q));
+    const fr=fromKey?findRow(fromKey):null;
+    const entry={from:fromKey,y:fr?fr.getBoundingClientRect().top:fromY,label:'Search: '+(SR.q.length>40?SR.q.slice(0,39)+'…':SR.q),to:rowKey(r),toY:barBottom()+16,k:null,ks:ks};
+    hist(()=>{if(!ours(history.state))history.replaceState(navState(NAV.stack.length),'');history.scrollRestoration='manual';});
+    NAV.stack.push(entry);NAV.fwd=[];hist(()=>history.pushState(navState(NAV.stack.length),''));navShow();
+    smoothTo(window.scrollY+r.getBoundingClientRect().top-entry.toY,()=>flash(findRow(entry.to)));
+  });
+}
+sq.addEventListener('input',()=>{clearTimeout(SR.tmr);SR.tmr=setTimeout(()=>sRun(false),150);});
+sq.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();e.stopPropagation();sGo(e.shiftKey?SR.cur-1:SR.cur+1);}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();sq.value='';SR.q='';SR.hits=[];SR.cur=-1;sClearMarks();sShow();sq.blur();}
+});
+document.getElementById('snext').onclick=()=>sGo(SR.cur+1);
+document.getElementById('sprev').onclick=()=>sGo(SR.cur-1);
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))){e.preventDefault();sq.focus();sq.select();}});
+window.__search={run:q=>{sq.value=q;sRun(false);return SR.hits.map(h=>h.inst+'#'+h.p);},go:sGo,state:SR,index:sIndex};
+
 function isKid(p,c){return (kidsOf[p]||[]).indexOf(c)>=0;}
-document.getElementById('all').onclick=()=>{openAll();paginate();};
-document.getElementById('none').onclick=()=>{open.clear();paginate();};
-document.getElementById('notes').onclick=e=>{const on=document.body.classList.toggle('notes');e.target.textContent='Author notes: '+(on?'shown':'hidden');paginate();};
+document.getElementById('all').onclick=()=>{navClear();lzOpenAll();};
+document.getElementById('none').onclick=()=>{navClear();lzCancel();open.clear();paginate();};
+document.getElementById('notes').onclick=e=>{const on=document.body.classList.toggle('notes');e.target.textContent='Author notes: '+(on?'shown':'hidden');lzRun(on,()=>paginate(lzTopRow()));};
 document.getElementById('zi').onclick=()=>{scale=Math.min(2.2,scale+.1);applyScale();};
 document.getElementById('zo').onclick=()=>{scale=Math.max(.4,scale-.1);applyScale();};
-document.getElementById('pr').onclick=()=>window.print();
+document.getElementById('pr').onclick=()=>{lzIdle().then(()=>window.print());};    // v6: wait for typesetting still under way
+window.addEventListener('beforeprint',()=>lzFinishNow());                              // v6: the browser's own Print (Command-P)
 window.addEventListener('resize',()=>applyScale());
 @@KIDS@@
-window.__mathReady=()=>{MathJax.typesetPromise([document.getElementById('tpl')]).then(()=>{rows=new Map();paginate();document.body.dataset.math='ready';});};
+// ---- navigation (v2): jump to opened text, highlight it, and come back ----
+const NAV={stack:[],fwd:[],sid:Math.random().toString(36).slice(2),gen:0,tok:0};
+const barBack=document.getElementById('barback'),navBox=document.getElementById('nav'),navBack=document.getElementById('navback'),navStart=document.getElementById('navstart'),navLab=document.getElementById('navlab');
+function rowKey(r){return r&&r.dataset.inst!=null?r.dataset.inst+'#'+r.dataset.p:null;}
+function findRow(key){              // by data key; if that row is gone (its layer closed), the nearest line above it that is shown
+  if(!key)return null;
+  let inst=key.slice(0,key.lastIndexOf('#')),p=key.slice(key.lastIndexOf('#')+1);
+  for(;;){const r=rows.get(inst+'#'+p);if(r&&r.isConnected)return r;
+    const i=inst.lastIndexOf('/');if(i<0)return null;inst=inst.slice(0,i);p='0';}
+}
+function segNid(s){const i=s.indexOf(':');return /^a\d+:/.test(s)?s.slice(i+1):s;}
+function thOf(nid){const t=tplOf[nid+'|0'],s=t&&t.querySelector('.th');return s?s.textContent.trim():'';}
+function stepLabel(inst){
+  const parts=inst.split('/');
+  for(let i=parts.length-1;i>=0;i--){const th=thOf(segNid(parts[i]));if(th)return (i===parts.length-1?'':'in ')+th;}
+  return startWords(rows.get(inst+'#0'))||segNid(parts[parts.length-1]);
+}
+function startWords(r){             // the first words of a line, for a step with no theorem label
+  if(!r)return '';const c=r.cloneNode(true);c.querySelectorAll('.lp,.fb,.akp,svg').forEach(x=>x.remove());
+  const w=c.textContent.replace(/\s+/g,' ').trim().split(' ');return w.slice(0,7).join(' ')+(w.length>7?' …':'');
+}
+function akText(a){const c=a.cloneNode(true);c.querySelectorAll('.akp,svg').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();}
+function barBottom(){const b=document.getElementById('bar');return b?Math.max(0,b.getBoundingClientRect().bottom):0;}
+function reduced(){return window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function smoothTo(y,cb){
+  const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+  y=Math.round(Math.max(0,Math.min(max,y)));
+  const tok=++NAV.tok;
+  if(Math.abs(window.scrollY-y)<1){if(cb)cb();return;}
+  window.scrollTo({top:y,left:window.scrollX,behavior:reduced()?'auto':'smooth'});
+  const t0=performance.now(),y0=window.scrollY;let last=y0,still=0,moved=false;
+  (function poll(){
+    if(tok!==NAV.tok)return;
+    const cur=window.scrollY,dt=performance.now()-t0;
+    if(Math.abs(cur-y0)>=1)moved=true;
+    still=Math.abs(cur-last)<.5?still+1:0;last=cur;
+    if(Math.abs(cur-y)<1||(moved&&still>8)||dt>2500){if(!moved&&dt>2500)window.scrollTo(window.scrollX,y);if(cb)cb();return;}
+    requestAnimationFrame(poll);
+  })();
+}
+function flash(r){if(!r)return;r.classList.remove('navhl');void r.offsetWidth;r.classList.add('navhl');clearTimeout(r._navhl);r._navhl=setTimeout(()=>r.classList.remove('navhl'),1600);}
+function navState(d){return {layerNav:NAV.sid,gen:NAV.gen,depth:d};}
+function ours(s){return !!s&&s.layerNav===NAV.sid&&s.gen===NAV.gen;}
+function hist(f){try{f();}catch(e){}}
+function navShow(){
+  const n=NAV.stack.length;navBox.hidden=n===0;navStart.hidden=n<2;barBack.hidden=n===0;
+  if(n){const e=NAV.stack[n-1];navLab.textContent=e.label;navBack.title='Back to '+e.label;}
+}
+function navClear(){
+  NAV.stack=[];NAV.fwd=[];NAV.gen++;NAV.tok++;navShow();
+  hist(()=>{history.replaceState(navState(0),'');history.scrollRestoration='auto';});
+}
+function navJump(k,row,words){
+  const seg=segs.get(k);if(!seg||!row||!row.isConnected)return;
+  const first=seg[0],last=seg[1];
+  const lab=stepLabel(row.dataset.inst||'')+(words?': '+(words.length>48?words.slice(0,47)+'…':words):'');
+  const entry={from:rowKey(row),y:row.getBoundingClientRect().top,label:lab,to:rowKey(first),toY:0,k:k};
+  const top=barBottom(),r1=first.getBoundingClientRect(),r2=last.getBoundingClientRect();
+  const fully=r1.top>=top&&r1.bottom<=window.innerHeight&&r2.top>=top&&r2.bottom<=window.innerHeight;
+  entry.toY=fully?r1.top:top+16;
+  hist(()=>{if(!ours(history.state))history.replaceState(navState(NAV.stack.length),'');history.scrollRestoration='manual';});
+  NAV.stack.push(entry);NAV.fwd=[];
+  hist(()=>history.pushState(navState(NAV.stack.length),''));
+  navShow();
+  if(fully){NAV.tok++;flash(first);}
+  else smoothTo(window.scrollY+r1.top-entry.toY,()=>flash(findRow(entry.to)));
+}
+function goTo(key,y){const r=findRow(key);if(!r)return;smoothTo(window.scrollY+r.getBoundingClientRect().top-y,()=>flash(findRow(key)));}
+function navTo(d){                  // make the stack depth d, moving as the history does
+  const n=NAV.stack.length;
+  if(d<n){const e=NAV.stack[d],popped=NAV.stack.splice(d);NAV.fwd=popped.concat(NAV.fwd);navShow();
+    let ch=false;for(const x of popped)for(const k of (x.ks||(x.k?[x.k]:[])))if(open.has(k)){open.delete(k);ch=true;}   // v4: Back closes what the jumps opened (v6: a search may open several)
+    if(ch)paginate(findRow(e.from));goTo(e.from,e.y);}
+  else if(d>n&&NAV.fwd.length>=d-n){const re=NAV.fwd.splice(0,d-n);NAV.stack.push(...re);navShow();
+    let ch=false;for(const x of re)for(const k of (x.ks||(x.k?[x.k]:[])))if(!open.has(k)){open.add(k);ch=true;}           // v4: Forward reopens them
+    const e=re[re.length-1];lzRun(ch,()=>{if(ch)paginate(findRow(re[0].from));goTo(e.to,e.toY);});}
+  if(!NAV.stack.length)hist(()=>{history.scrollRestoration='auto';});
+}
+function navGo(d){                  // the page's buttons: through the browser history when it is in step, else directly
+  const n=NAV.stack.length;
+  if(ours(history.state)&&history.state.depth===n){hist(()=>history.go(d-n));}
+  else navTo(d);
+}
+window.addEventListener('popstate',e=>{if(ours(e.state))navTo(e.state.depth);});
+window.addEventListener('pagehide',()=>hist(()=>{history.scrollRestoration='auto';}));
+navBack.onclick=()=>navGo(NAV.stack.length-1);
+navStart.onclick=()=>navGo(0);
+barBack.onclick=()=>navGo(NAV.stack.length-1);
+// ---- reader feedback (generator v5): comment on any line; the report goes to GitHub or by email ----
+var fbOpenFlag=false,fbRow=null,fbKey=null,fbCur=null;
+const FB=JSON.parse(document.getElementById('fbcfg').textContent);
+const fbP=document.getElementById('fbp');
+const FBKINDS=['false step','missing step or gap','unclear','notation','typo','other'];
+const FBCREDIT='You may credit me by name in the public Corrections list';
+const FBNOTE='\n\n[The page shortened this text to fit the link. The full text is on your clipboard: paste it here in place of this text.]';
+function fbE(id){return document.getElementById(id);}
+function fbExcerpt(s){             // about 80 characters; a formula cut in two is finished, if it ends soon
+  const a=Array.from(s||'');if(a.length<=80)return a.join('');
+  let i=0,m=0;               // m: inside $...$ (1) or $$...$$ (2) at the cut
+  while(i<80){if(a[i]==='$'&&a[i-1]!=='\\'){const d=a[i+1]==='$'?2:1;if(!m)m=d;else if(m===d)m=0;i+=d;}else i++;}
+  let n=i;
+  if(m){for(let j=n;j<Math.min(a.length,n+120);j++)if(a[j]==='$'&&a[j-1]!=='\\'&&(m===1||a[j+1]==='$')){n=j+m;break;}}
+  return a.slice(0,n).join('').replace(/\s+$/,'')+(n<a.length?' …':'');
+}
+function fbPath(inst){             // the layers opened to reach the line, top first
+  const parts=inst.split('/'),out=[];
+  parts.forEach((sg,i)=>{
+    const m=/^a(\d+):(.+)$/.exec(sg);
+    if(i&&m){const pnid=segNid(parts[i-1]),a=N[pnid]&&N[pnid].a[+m[1]];let w='';
+      if(a){const pr=rows.get(parts.slice(0,i).join('/')+'#'+a.p),ak=pr&&pr.querySelector('.ak[data-k="'+m[1]+'"]');if(ak)w=akText(ak);}
+      out.push(m[2]+' [via link'+(w?' "'+(w.length>40?w.slice(0,39)+'…':w)+'"':'')+']');}
+    else out.push(segNid(sg));
+  });
+  return out.join(' > ');
+}
+function fbInfo(r){const nid=r.dataset.nid,p=+r.dataset.p;
+  return {step_id:nid,paragraph:String(p+1),layer_path:fbPath(r.dataset.inst),version:FB.version,line_text:fbExcerpt(FBTXT[nid+'|'+p]||'')};}
+function fbVals(){return {kind:fbE('fb_kind').value,explanation:fbE('fb_expl').value,suggested_fix:fbE('fb_fix').value,contact:fbE('fb_contact').value.trim(),credit:fbE('fb_credit').checked};}
+function fbQ(o){return Object.keys(o).filter(k=>o[k]!==''&&o[k]!=null).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(o[k])).join('&');}
+function fbGh(i,v,ex,fx){
+  const o={template:'correction.yml',title:'['+(v.kind||'kind')+'] '+i.step_id+' ('+i.version+')',kind:v.kind,step_id:i.step_id,paragraph:i.paragraph,
+    layer_path:i.layer_path,version:i.version,line_text:i.line_text,explanation:ex,suggested_fix:fx,contact:v.contact};
+  if(v.credit)o.credit=FBCREDIT;
+  return 'https://github.com/'+FB.repo+'/issues/new?'+fbQ(o);
+}
+function fbMailBody(i,v,ex,fx){
+  return ['Kind: '+v.kind,'Step id: '+i.step_id,'Paragraph: '+i.paragraph,'Layer path: '+i.layer_path,'Version: '+i.version,'Line text: '+i.line_text,
+    'Name and contact: '+v.contact,'Credit me by name: '+(v.credit?'yes':'no'),'Explanation:',ex,'Suggested fix:',fx,'(end of report)'].join('\n').replace(/\r?\n/g,'\r\n');
+}
+function fbMail(i,v,ex,fx){return 'mailto:'+encodeURI(FB.email)+'?subject='+encodeURIComponent('[GRH proof correction] '+v.kind+' '+i.step_id+' ('+i.version+')')+'&body='+encodeURIComponent(fbMailBody(i,v,ex,fx));}
+function fbCut(s,n){return Array.from(s).slice(0,n).join('')+FBNOTE;}
+function fbBest(len,ok){if(!ok(0))return -1;let lo=0,hi=len;while(lo<hi){const m=Math.ceil((lo+hi)/2);if(ok(m))lo=m;else hi=m-1;}return lo;}
+function fbFit(mk,ex,fx){           // keep the link under FB.limit characters; what is cut goes to the clipboard
+  const L=FB.limit;if(mk(ex,fx).length<=L)return {ex:ex,fx:fx,clip:''};
+  const xa=Array.from(ex).length,fa=Array.from(fx).length;
+  const one=w=>{if(w==='ex'){const n=fbBest(xa,n=>mk(fbCut(ex,n),fx).length<=L);return n<0?null:{ex:fbCut(ex,n),fx:fx,cx:1,cf:0};}
+    const n=fbBest(fa,n=>mk(ex,fbCut(fx,n)).length<=L);return n<0?null:{ex:ex,fx:fbCut(fx,n),cx:0,cf:1};};
+  let r=xa>=fa?(one('ex')||one('fx')):(one('fx')||one('ex'));
+  if(!r){const n=Math.max(0,fbBest(fa,n=>mk(fbCut(ex,0),fbCut(fx,n)).length<=L)),fx2=fbCut(fx,n);
+    const m=Math.max(0,fbBest(xa,m=>mk(fbCut(ex,m),fx2).length<=L));r={ex:fbCut(ex,m),fx:fx2,cx:1,cf:1};}
+  return {ex:r.ex,fx:r.fx,clip:[r.cx?'Explanation:\n'+ex:'',r.cf?'Suggested fix:\n'+fx:''].filter(Boolean).join('\n\n')};
+}
+function fbBuild(kind){            // kind 'gh' or 'mail': {url, clip}
+  const i=fbCur,v=fbVals(),mk=kind==='gh'?(ex,fx)=>fbGh(i,v,ex,fx):(ex,fx)=>fbMail(i,v,ex,fx);
+  const f=fbFit(mk,v.explanation,v.suggested_fix);return {url:mk(f.ex,f.fx),clip:f.clip};
+}
+function fbDraftKey(){return 'grh-fb|'+FB.version+'|'+fbKey;}
+function fbSave(){if(!fbOpenFlag)return;try{sessionStorage.setItem(fbDraftKey(),JSON.stringify(fbVals()));}catch(e){}}
+function fbLoad(){let d=null;try{d=JSON.parse(sessionStorage.getItem(fbDraftKey())||'null');}catch(e){d=null;}
+  d=d||{};fbE('fb_kind').value=FBKINDS.indexOf(d.kind)>=0?d.kind:'';fbE('fb_expl').value=d.explanation||'';
+  fbE('fb_fix').value=d.suggested_fix||'';fbE('fb_contact').value=d.contact||'';fbE('fb_credit').checked=!!d.credit;}
+function fbMsg(t){fbE('fbmsg').textContent=t;}
+function fbUpdate(){
+  if(!fbOpenFlag)return;const g=fbBuild('gh');fbE('fb_gh').href=g.url;let long=!!g.clip;
+  if(FB.email){const m=fbBuild('mail');fbE('fb_mail').href=m.url;long=long||!!m.clip;}
+  fbE('fb_long').textContent=long?'Your text is longer than a link can carry. When you press Send, the page shortens it in the form and copies the full text to your clipboard, for you to paste in.':'';
+}
+function fbPlace(scroll){          // just below the line (above it if there is no room below), right edge at the button
+  if(!fbOpenFlag)return;
+  const r=(fbRow&&fbRow.isConnected)?fbRow:rows.get(fbKey);
+  if(!r||!r.isConnected){fbClose(false);return;}
+  fbRow=r;const b=r.querySelector(':scope>.fb');if(b)b.classList.add('on');
+  const rc=r.getBoundingClientRect(),bc=b?b.getBoundingClientRect():rc,w=fbP.offsetWidth,h=fbP.offsetHeight;
+  const vw=document.documentElement.clientWidth,vh=window.innerHeight,top0=barBottom();
+  let y=rc.bottom+6,where='below';
+  if(rc.bottom+6+h>vh&&rc.top-6-h>=top0){y=rc.top-6-h;where='above';}
+  const x=Math.max(8,Math.min(bc.right,vw-8)-w);
+  fbP.style.left=(x+window.scrollX)+'px';fbP.style.top=(y+window.scrollY)+'px';fbP.dataset.where=where;
+  if(scroll){const pr=fbP.getBoundingClientRect();
+    if(pr.bottom>vh-8)window.scrollBy(0,Math.min(pr.bottom-vh+8,pr.top-top0-8));else if(pr.top<top0+8)window.scrollBy(0,pr.top-top0-8);}
+}
+function fbOpen(r){
+  if(!r||r.dataset.inst==null)return;const k=rowKey(r);
+  if(fbOpenFlag&&k===fbKey){fbClose(true);return;}
+  if(fbOpenFlag)fbClose(false);
+  fbRow=r;fbKey=k;fbOpenFlag=true;fbCur=fbInfo(r);
+  fbE('fb_step').textContent=fbCur.step_id;fbE('fb_para').textContent=fbCur.paragraph+' (of '+N[fbCur.step_id].np+')';
+  fbE('fb_path').textContent=fbCur.layer_path;fbE('fb_ver').textContent=fbCur.version;fbE('fb_line').textContent=fbCur.line_text;
+  fbLoad();fbMsg('');fbP.dataset.key=k;fbP.hidden=false;fbPlace(true);fbUpdate();
+  try{fbE('fb_kind').focus({preventScroll:true});}catch(e){}
+}
+function fbClose(refocus){
+  if(!fbOpenFlag)return;fbSave();fbP.hidden=true;fbOpenFlag=false;
+  const b=fbRow&&fbRow.querySelector(':scope>.fb');
+  if(b){b.classList.remove('on');if(refocus&&b.isConnected)try{b.focus({preventScroll:true});}catch(e){}}
+  fbRow=null;fbKey=null;fbCur=null;delete fbP.dataset.key;
+}
+function fbCopy(t){
+  window.__fb.lastClip=t;
+  const old=()=>{try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.left='-9999px';
+    document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}catch(e){}};
+  try{if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).catch(old);else old();}catch(e){old();}
+}
+function fbSend(e,kind){
+  const v=fbVals();
+  if(!v.kind){e.preventDefault();fbMsg('First choose what is wrong (the list under "What is wrong").');fbE('fb_kind').focus();return;}
+  if(!v.explanation.trim()){e.preventDefault();fbMsg('First write the explanation.');fbE('fb_expl').focus();return;}
+  fbSave();const b=fbBuild(kind);e.currentTarget.href=b.url;window.__fb.last={kind:kind,url:b.url,clip:b.clip};
+  if(b.clip){fbCopy(b.clip);fbMsg('Your text was too long for the link, so the '+(kind==='gh'?'form':'email')+' holds a shortened copy and the full text is on your clipboard. Select the shortened text there and paste over it.');}
+  else fbMsg(kind==='gh'?'GitHub opened in a new tab with the form filled in. Check the kind and the credit box there, then press Create.':'Your mail program should open with the report filled in. Press Send there.');
+}
+document.addEventListener('click',e=>{const f=e.target.closest('.fb');if(f&&f.closest('#pages')){e.preventDefault();fbOpen(f.closest('.row'));}});
+fbE('fbclose').onclick=()=>fbClose(true);
+['fb_kind','fb_expl','fb_fix','fb_contact','fb_credit'].forEach(id=>{const x=fbE(id);x.addEventListener('input',()=>{fbSave();fbUpdate();});x.addEventListener('change',()=>{fbSave();fbUpdate();});});
+fbE('fb_gh').addEventListener('click',e=>fbSend(e,'gh'));
+fbE('fb_mail').addEventListener('click',e=>fbSend(e,'mail'));
+fbE('fb_mail').hidden=!FB.email;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fbOpenFlag){e.preventDefault();fbClose(true);}});
+window.__fb={cfg:FB,open:fbOpen,close:fbClose,build:fbBuild,info:()=>fbCur,lastClip:null,last:null,excerpt:fbExcerpt,txt:FBTXT};
+window.__nav=NAV;
 window.__paginate=paginate;window.__open=open;window.__openAll=openAll;
 fit();
-(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{paginate();document.body.dataset.ready='1';});
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{paginate();LZ.laid=true;lzStart();});
 })();
 """
 
 
-def main():
-    if len(sys.argv) != 3:
+def options():
+    """v5 and v6: the source and prefix as before, and three options for the reader-feedback tool."""
+    import argparse, os
+    ap = argparse.ArgumentParser(description="Build the expert paper, the layered page and the audit from one paper source (generator v7).")
+    ap.add_argument("source", help="the paper source file")
+    ap.add_argument("prefix", help="output prefix: writes '<prefix> - expert layer.md', '<prefix> - layered.html' and '<prefix> - audit.md'")
+    ap.add_argument("--version", help="page version written into reader reports, for example v22 (default: the _vN in the source file name)")
+    ap.add_argument("--feedback-repo", default="noldo1966/grh-human-proof", help="GitHub repository OWNER/NAME that receives reports (default noldo1966/grh-human-proof)")
+    ap.add_argument("--feedback-email", default="", help="address for reports by email (default empty: the email button is hidden)")
+    ap.add_argument("--holder", default="Arnoldo Miranda; written with Claude (Anthropic) as assistant", help="copyright holder line (v7)")
+    ap.add_argument("--year", default="2026", help="copyright year (v7)")
+    ap.add_argument("--license", default="CC BY-NC-ND 4.0", help="license name (v7)")
+    ap.add_argument("--license-url", default="https://creativecommons.org/licenses/by-nc-nd/4.0/", help="license address (v7)")
+    ap.add_argument("--date", default="", help="date of this version, for example 27 Nov 2026 (v7; default: from the source file name)")
+    ap.add_argument("--canonical-url", default="", help="address where the current version is always published (v7; empty until publication)")
+    if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(2)
-    src, prefix = sys.argv[1], sys.argv[2]
+    a = ap.parse_args()
+    if not a.version:
+        m = re.search(r"_v(\d+)\.[A-Za-z]+$", a.source)
+        a.version = "v" + m.group(1) if m else "unversioned"
+    if not re.match(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$", a.feedback_repo):
+        ap.error("--feedback-repo must look like OWNER/NAME")
+    if a.feedback_email and not re.match(r"^[^@\s<>\"]+@[^@\s<>\"]+$", a.feedback_email):
+        ap.error("--feedback-email does not look like an email address")
+    return a
+
+
+def main():
+    a = options()
+    src, prefix = a.source, a.prefix
     header, sections, perr = parse(src)
     errs, warns, ids = audit(header, sections, perr)
     with open(prefix + " - expert layer.md", "w", encoding="utf-8") as fh:
@@ -763,6 +1296,15 @@ def main():
     page = layered_html(header, sections, ids)
     kids = {n.nid: [k.nid for k in n.kids] for n in all_nodes(sections)}
     page = page.replace("@@KIDS@@", "Object.assign(kidsOf," + json.dumps(kids).replace("</", "<\\/") + ");")
+    if not a.date:
+        m_ = re.search(r"(\d{1,2} [A-Z][a-z]{2,8} \d{4})", os.path.basename(a.source))
+        a.date = m_.group(1) if m_ else ""
+    lic = '<a href="%s" rel="license">%s</a>' % (html.escape(a.license_url), html.escape(a.license))
+    where = ('The current version is always at <a href="%s">%s</a>.' % (html.escape(a.canonical_url), html.escape(a.canonical_url))) if a.canonical_url else "The current version is published by the author; a saved or printed copy may be out of date."
+    notice = "&copy; %s %s. Licensed under %s: you may share it with credit, but not change it or use it commercially. This is version %s%s. %s The official versions and their SHA-256 fingerprints are listed in the repository." % (html.escape(a.year), html.escape(a.holder), lic, html.escape(a.version), (", " + html.escape(a.date)) if a.date else "", where)
+    footer = "Version %s%s \u00b7 \u00a9 %s %s \u00b7 %s%s" % (a.version, (" (" + a.date + ")") if a.date else "", a.year, a.holder.split(";")[0], a.license, (" \u00b7 current version: " + a.canonical_url) if a.canonical_url else "")
+    fbcfg = {"version": a.version, "repo": a.feedback_repo, "email": a.feedback_email, "limit": 7000, "notice": notice, "footer": footer}
+    page = page.replace("@@FBCFG@@", json.dumps(fbcfg).replace("</", "<\\/"), 1)   # v5: first occurrence, before the paper text
     with open(prefix + " - layered.html", "w", encoding="utf-8") as fh:
         fh.write(page)
     with open(prefix + " - audit.md", "w", encoding="utf-8") as fh:
@@ -771,6 +1313,7 @@ def main():
     d, _ = deepest(sections, ids)
     print("nodes: %d   anchors: %d   deepest: %d layers   errors: %d   warnings: %d" % (
         len(nodes), sum(len(n.anchors()) for n in nodes), d, len(errs), len(warns)))
+    print("feedback: version %s   repository %s   email %s" % (a.version, a.feedback_repo, a.feedback_email or "(none: email button hidden)"))
     for node, m in errs:
         print("ERROR  " + ("%s (line %d): " % (node.nid, node.line) if node else "") + m)
     for node, m in warns:
