@@ -1,0 +1,85 @@
+# Step 21 - correction issue form (26 Nov 2026), v1
+# Goes in the repository as .github/ISSUE_TEMPLATE/correction.yml.
+# The layered page's "Send on GitHub" button opens
+#   https://github.com/<repo>/issues/new?template=correction.yml&title=...&kind=...&step_id=...
+# and GitHub fills each field below from the query parameter named by the field's id.
+# The ids and the dropdown's options must stay exactly as the page and the feedback log tool use them.
+name: Correction
+description: Report a false step, a missing step, or anything unclear in the layered proof, at any layer.
+title: "[kind] step id (version)"
+labels: ["correction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reading closely. Every report is numbered, checked against the page and the Lean proof, and answered here.
+        Confirmed corrections are listed on the public Corrections page, with your name only if you tick the box at the end.
+        If you came from the page's "Comment on this line" button, the step id, paragraph, layer path, version and line are already filled in.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      description: The kind of problem.
+      options:
+        - false step
+        - missing step or gap
+        - unclear
+        - notation
+        - typo
+        - other
+    validations:
+      required: true
+  - type: input
+    id: step_id
+    attributes:
+      label: Step id
+      description: The id of the step, for example s5.C.vol.rows.crude.grid (shown in the page's panel and in the author notes).
+    validations:
+      required: true
+  - type: input
+    id: paragraph
+    attributes:
+      label: Paragraph
+      description: The paragraph of the step, counted from 1.
+  - type: input
+    id: layer_path
+    attributes:
+      label: Layer path
+      description: The layers opened to reach the line, top first.
+  - type: input
+    id: version
+    attributes:
+      label: Page version
+      description: The version of the page, for example v22.
+    validations:
+      required: true
+  - type: textarea
+    id: line_text
+    attributes:
+      label: First words of the line
+      description: About 80 characters of the line, with its TeX source.
+      render: text
+  - type: textarea
+    id: explanation
+    attributes:
+      label: Explanation
+      description: What is wrong, and why. TeX is allowed; math between $ signs is shown as math.
+    validations:
+      required: true
+  - type: textarea
+    id: suggested_fix
+    attributes:
+      label: Suggested fix
+      description: Optional.
+  - type: input
+    id: contact
+    attributes:
+      label: Name and contact
+      description: Optional. Your name, and an address if you want an answer outside GitHub.
+  - type: checkboxes
+    id: credit
+    attributes:
+      label: Credit
+      description: Optional.
+      options:
+        - label: You may credit me by name in the public Corrections list

@@ -1,0 +1,4 @@
+# Step 21 - issue template config (26 Nov 2026), v1
+# Goes in the repository as .github/ISSUE_TEMPLATE/config.yml.
+# Blank issues stay enabled, so a reader can also open an ordinary issue; the form "Correction" is offered first.
+blank_issues_enabled: true
