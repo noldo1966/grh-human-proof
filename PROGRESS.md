@@ -1,16 +1,16 @@
-# Progress (27 Nov 2026), top layer v26
+# Progress (27 Nov 2026), top layer v28
 
-Paper source: source/paper-source.txt ("Step 11 - paper source, top layer 27 Nov 2026_v26.txt"), written from the compact rewrite (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
+Paper source: source/paper-source.txt ("Step 11 - paper source, top layer 27 Nov 2026_v28.txt"), written from the compact rewrite (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
 
-## Status of v26
+## Status of v28
 
-- Fresh review of v26: COMPLETE ABOVE NAMED BREAKS (0 false steps, 0 gaps, 0 required fixes).
-- Steps by status: 644 proved on the page, 274 open breaks, 102 definitions, 2 cited published results, 34 orientation (not steps of the proof).
-- Open named steps (breaks): 274, of which 158 in New (the proof's own argument) and 116 in Lib (its library).
-  - constant C_0 of the data 9, Lemma 4.1 1, definitions of Section 5 20, Theorem A 59, Theorem B 45, Theorem C 138, Lemma 5.0 2.
+- Fresh review of v28: COMPLETE ABOVE NAMED BREAKS (0 false steps, 0 required fixes). v27 merged wave 1 of Round 1 (20 independently checked fragments); v28 applies the five fixes required by the review of v27.
+- Steps by status: 723 proved on the page, 261 open breaks, 117 definitions, 2 cited published results, 60 orientation (not steps of the proof); 1,163 nodes in all.
+- Open named steps (breaks): 261, of which 158 in New (the proof's own argument) and 103 in Lib (its library).
+  - constant C_0 of the data 9, Lemma 4.1 0, definitions of Section 5 20, Theorem A 56, Theorem B 44, Theorem C 130, Lemma 5.0 2. The layers of C_0 and of Lemma 4.1 each reach 41 breaks in all (see the overview).
 - Theorem 1.1 and Corollary 1.2 are proved on the page conditionally on these named open steps. This is not yet a finished proof.
-- Since v21 (346 open steps): Round 0 (Round 0a and Round 0b, waves 1 and 2) closed the small steps and wrote the shared lemmas, each checked by an independent reader against the Lean proof.
-- TeX check: all 28,632 formulas typeset with MathJax 3.2.2 without error.
+- Since v26 (274 open steps): wave 1 of Round 1 closed 13 library steps and added 81 nodes (shared lemmas and definitions that later waves build on).
+- TeX check: all 32,474 formulas typeset with MathJax without error.
 
 ## Lean checks (on our copy of the build)
 
