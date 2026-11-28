@@ -3,7 +3,7 @@
 // package that the page's tex-svg component can load (autoload), and with no page macros (the page defines none).
 // Usage: node "Step 19 - TeX check 26 Nov 2026_v1.js" SPANS.json OUT.json
 //   SPANS.json: [[tex, display(bool), where], ...]; OUT.json: the errors, and the control words not defined.
-const MJ = '/tmp/mj/node_modules/mathjax-full/js/';
+const MJ = (process.env.MATHJAX_FULL || './node_modules/mathjax-full') + '/js/';
 const fs = require('fs');
 const {mathjax} = require(MJ + 'mathjax.js');
 const {TeX} = require(MJ + 'input/tex.js');

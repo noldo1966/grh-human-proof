@@ -488,13 +488,43 @@ def para_html(block, nanchor_start):
         else:
             runs.append((is_item, [l]))
     parts = []
+    after_list = False   # v8.4: text that follows a list in the same paragraph becomes its own paragraph, with space above
     for is_item, ls in runs:
         if is_item:
+            after_list = True
             tag = "ol" if re.match(r"^\s*\d+\. ", ls[0]) else "ul"
             items = [md_span(re.sub(r"^\s*(- |\d+\. )", "", l)) for l in ls if l.strip()]
             parts.append("<%s>%s</%s>" % (tag, "".join("<li>%s</li>" % x for x in items), tag))
         else:
-            parts.append(md_span(" ".join(l.strip() for l in ls)))
+            # v8.4: a text line starts a new paragraph (its own space above) when the line before it is
+            # ordinary text ending a sentence, or when it opens with a run-in heading such as *Bound.*;
+            # a line after a display formula continues the paragraph the formula belongs to
+            def disp_start(x):
+                m = re.match(r"\x00(\d+)\x00", x)
+                return bool(m) and keep[int(m.group(1))].startswith("$$")
+            def disp_end(x):
+                m = re.search(r"\x00(\d+)\x00[.,;:]?$", x)
+                return bool(m) and keep[int(m.group(1))].startswith("$$")
+            paras = []
+            prev = None
+            for l in ls:
+                s = l.strip()
+                if not s:
+                    continue
+                new_par = False
+                if paras and not disp_start(s):
+                    if re.match(r"^\*[^*]{1,120}?[.:]\*(\s|$)", s):
+                        new_par = True
+                    elif prev is not None and not disp_start(prev) and not disp_end(prev) and re.search(r"[.?*]$", prev):
+                        new_par = True
+                if new_par or not paras:
+                    paras.append([s])
+                else:
+                    paras[-1].append(s)
+                prev = s
+            for k, pl in enumerate(paras):
+                txt = md_span(" ".join(pl))
+                parts.append('<p class="after">%s</p>' % txt if (k > 0 or after_list) and txt.strip() else txt)
     if runs and runs[0][0]:
         cls.append("list")
     body = head + restore_math("".join(parts), keep)
@@ -701,6 +731,7 @@ html.anch:not(.noanchor),html.anch:not(.noanchor) body{overflow-anchor:auto}
 .row.author{text-align:center;padding-bottom:calc(22pt*var(--z))}
 .row.notice{text-align:center;font-size:calc(8pt*var(--z));line-height:calc(11pt*var(--z));color:#555;padding:0 calc(.3in*var(--z)) calc(20pt*var(--z));hyphens:none;-webkit-hyphens:none}
 .row.notice a,.row.pnote a{color:inherit}
+/* paragraph spacing, 27 Nov 2026 */.row.d0{margin-top:calc(6pt*var(--z))}.row.d0.title,.row.d0.author,.row.d0.notice,.row.d0.toc,.row.d0.tochead,.row.d0.pnote,.row.d0.tocend{margin-top:0}.row.d0.list{margin-top:calc(6pt*var(--z))}.row.d0.sub{margin-top:calc(9pt*var(--z))}.row.dl,.row.dl.nf{padding-top:calc(6pt*var(--z))}.row li+li{margin-top:calc(3pt*var(--z))}.row.d0.sub{margin-top:calc(12pt*var(--z))}.row ul:not(:first-child),.row ol:not(:first-child){margin-top:calc(6pt*var(--z))}.row li+li{margin-top:calc(6pt*var(--z))}.row ul+p,.row ol+p{margin-top:calc(6pt*var(--z))}.row p.after{margin-top:calc(6pt*var(--z))}
 .row.pnote{display:none}
 .row.author .by{font-style:normal}.row.author .nm{font-variant:small-caps;letter-spacing:.02em}
 .row.tochead{text-align:center;padding-bottom:calc(6pt*var(--z));text-indent:0}
@@ -1578,7 +1609,7 @@ def find_mathjax(a):
     import os
     here = os.path.dirname(os.path.abspath(__file__))
     for d in [a.mathjax_dir, os.environ.get("MATHJAX_FULL", ""), os.path.join(here, "node_modules", "mathjax-full"),
-              os.path.join(os.getcwd(), "node_modules", "mathjax-full"), "/tmp/mj/node_modules/mathjax-full"]:
+              os.path.join(os.getcwd(), "node_modules", "mathjax-full")]:
         if d and os.path.isfile(os.path.join(d, "es5", "node-main.js")):
             return d
     sys.exit("ERROR: mathjax-full 3.2.2 not found. In Terminal, in the project folder, run:  npm install mathjax-full@3.2.2")

@@ -17,7 +17,7 @@
 //                            formulas, 81 differed from the v7 page in at most 11 edge pixels. Off by default.
 //   --assistive-mml          add MathJax's hidden MathML copy of each formula (the v7 page had it; off by default)
 //   --text-widths FILE       widths of characters outside MathJax's fonts, measured in Chromium (see below)
-//   --mathjax DIR            the mathjax-full 3.2.2 folder (default: $MATHJAX_FULL or /tmp/mj/node_modules/mathjax-full)
+//   --mathjax DIR            the mathjax-full 3.2.2 folder (default: $MATHJAX_FULL or ./node_modules/mathjax-full)
 //   --chunk N                templates per batch (default 40)
 //   IN.json:  {"keys": [...], "html": [...]}, one entry per template (a paragraph or an author note), with the TeX source
 //   OUT.json: {"html": [...], "pageCss": "...", "cache": "<svg>...</svg>", "formulas": N, "unknownText": {...}, ...}
@@ -49,7 +49,7 @@ const MINIFY = !process.argv.includes('--no-minify');
 const FLATTEN = MINIFY && process.argv.includes('--flatten');
 const AMML = process.argv.includes('--assistive-mml');
 const CHUNK = +arg('--chunk', '40');
-const MJDIR = arg('--mathjax', process.env.MATHJAX_FULL || '/tmp/mj/node_modules/mathjax-full');
+const MJDIR = arg('--mathjax', process.env.MATHJAX_FULL || './node_modules/mathjax-full');
 const TW = arg('--text-widths', '') ? JSON.parse(fs.readFileSync(arg('--text-widths', ''), 'utf8')) : {};
 const T0 = Date.now();
 function say(s) { console.error('[render math ' + ((Date.now() - T0) / 1000).toFixed(1).padStart(6) + ' s] ' + s); }
