@@ -15,7 +15,8 @@ that a copy is genuine, compute its SHA-256 (on a Mac: `shasum -a 256 index.html
 | v37 (first publication) | 27 Nov 2026 | index.html | cbe312e89cd269c90ef2607f25a0add378cec4fa4e391dbeb056743732f5ad42 |
 | v37, PDF button hidden | 27 Nov 2026 | index.html | cbb50c202dbd8b28e3d2d0c941403945dea529d22aa03b505bf0688da4ac7a43 |
 | v37, PDF button hidden, paragraph spacing | 27 Nov 2026 | index.html | 89b9093a891bde1ebd8d9d29c092f529c407ff9fe3953b6ad49f1d37539168a5 |
+| v37, spacing before and between bulleted items | 27 Nov 2026 | index.html | 701156d57347678188271d998f286892947c8644017ad9dd3b96ebb7e4f0d087 |
 | v37 | 27 Nov 2026 | source/paper-source.txt | 5233c5778eebbe984344f2d28eefd94a7af1b92a9ea953a2e23be5a5cb752004 |
 | v37 | 27 Nov 2026 | everything-open PDF (2,098 pages) | 1242a44d446ce1ac2c24ffdf47a10b3cd71a84df9db654647f8b39e33fae195b |
 
-The second v37 index.html differs from the first only in one place: the "Everything open (PDF)" button is hidden (wrapped in an HTML comment) until the author releases the PDF. The proof text is unchanged. The third adds space between paragraphs (a style change only); the proof text is unchanged.
+The second v37 index.html differs from the first only in one place: the "Everything open (PDF)" button is hidden (wrapped in an HTML comment) until the author releases the PDF. The proof text is unchanged. The third adds space between paragraphs (a style change only); the proof text is unchanged. The fourth adds space before and between bulleted items (style only).
