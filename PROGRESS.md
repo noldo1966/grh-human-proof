@@ -1,35 +1,27 @@
-# Progress (27 Nov 2026), top layer v29
+# Progress (27 Nov 2026), version v37: the first publication
 
-Paper source: source/paper-source.txt ("Step 11 - paper source, top layer 27 Nov 2026_v29.txt"), written from the compact rewrite (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
+Paper source: source/paper-source.txt, written from the compact edition of the Lean proof (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
 
-## Status of v29
+## Status of v37
 
-- v29 is v28 with one change: the author line now reads "Arnoldo Miranda, with the assistance of Claude (Anthropic) through Cowork". The mathematics, the counts and the review below are those of v28. The page is built with generator v8.1 (one continuous page, formulas typeset at build time, a Back box after "Open everything in this section").
+- Review verdict: the top layer is COMPLETE above its named breaks (fresh review of v33, its fixes, the final review of the published version and a confirmation of its corrections, 27 Nov 2026). No false step was found.
+- Nodes: 1,579 in all: 1,020 proved on the page, 248 open breaks, 179 definitions, 25 cited published results, 107 orientation (not steps of the proof). These counts include the 35 nodes of the front matter and appendices.
+- Open named steps: 248, of which 158 in New (the proof's own argument) and 90 in Lib (its library). Each states its claim and names the Lean declarations that prove it; the full list is Appendix B of the page.
+- Cited published results: 25 (2 Serre, 5 Green, 11 Silverman, 7 Tate and Neukirch), each quoted exactly with its bridge written out.
+- Share of the Lean proof on the page (progress tracker, version 2, weighted by statement length): 12.83% of the 13,551 declarations of the folders New and Lib (New 16.96%, Lib 11.29%); 14.23% of the part reached from the main theorems.
+- History of open steps: 346 (v21), 274 (v26), 261 (v27), 256 (v30, v31), 248 (v33, v37).
+- Theorem 1.1 and Corollary 1.2 are proved on the page conditionally on the named open steps. This is not yet a complete human-language proof; it becomes one when every open step is proved on the page or replaced by a cited published theorem with its bridge.
 
-- Fresh review of v28 (applies to v29): COMPLETE ABOVE NAMED BREAKS (0 false steps, 0 required fixes). v27 merged wave 1 of Round 1 (20 independently checked fragments); v28 applies the five fixes required by the review of v27.
-- Steps by status: 723 proved on the page, 261 open breaks, 117 definitions, 2 cited published results, 60 orientation (not steps of the proof); 1,163 nodes in all.
-- Open named steps (breaks): 261, of which 158 in New (the proof's own argument) and 103 in Lib (its library).
-  - constant C_0 of the data 9, Lemma 4.1 0, definitions of Section 5 20, Theorem A 56, Theorem B 44, Theorem C 130, Lemma 5.0 2. The layers of C_0 and of Lemma 4.1 each reach 41 breaks in all (see the overview).
-- Theorem 1.1 and Corollary 1.2 are proved on the page conditionally on these named open steps. This is not yet a finished proof.
-- Since v26 (274 open steps): wave 1 of Round 1 closed 13 library steps and added 81 nodes (shared lemmas and definitions that later waves build on).
-- TeX check: all 32,474 formulas typeset with MathJax without error.
+## Lean checks (on our copy of the build; full report in build-report/)
 
-## Lean checks (on our copy of the build)
-
-- Build of 25 Nov 2026 (finished 21:13 Arizona time): 794 of 794 files, no sorry; `#print axioms` for all five theorems of src/Main.lean gives only propext, Classical.choice and Quot.sound; kernel replay 794 of 794 modules (2 h 32 min).
-- Repeated 26 Nov 2026: `#print axioms` for New.grh, New.zeros_on_line and New.zeta_zeros_on_line (same three axioms); kernel replay with leanchecker, 794 of 794 modules, PASSED (74 min 30 s).
+- Build of 25 Nov 2026: 794 of 794 files, no sorry; `#print axioms` for the theorems of src/Main.lean gives only propext, Classical.choice and Quot.sound; kernel replay 794 of 794 modules.
+- Repeated 26 Nov 2026: the same three axioms; kernel replay with leanchecker, 794 of 794 modules, passed (74 min 30 s).
 - Mathlib's cached compiled files were not replayed.
 
-## The page
+## Planned and ongoing work
 
-- Layers open with (+) or a linked term; Back returns and closes what the jump opened; "Find in every layer" (press /); each layer is typeset when first opened.
-- A check mark beside every paragraph sends a correction (GitHub issue form "Correction"); reports are logged as F-0001 and on.
-- Copyright and license: see LICENSE.md (CC BY-NC-ND 4.0). Official versions and fingerprints: VERSIONS.md.
+1. The remaining open steps, in packages, down to Mathlib (the next sub-waves are written and being checked).
+2. The standard of a refereed research paper with no open step left.
+3. Below Mathlib: the classical definitions it formalizes, down to the axioms.
 
-## Plan
-
-1. Rounds 1 to 4: the remaining open steps, in packages, down to Mathlib.
-2. First publication: the standard of a refereed research paper, stated in "How to read this document" (draft: source/how-to-read-draft.md).
-3. Eventual goal: below Mathlib, the classical definitions it formalizes (for example the definition of a limit), down to the basics. The current work goes down to Mathlib only.
-
-This repository is private and not announced.
+Each version is listed in VERSIONS.md with its fingerprints, and this file is updated with every version.

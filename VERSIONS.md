@@ -12,3 +12,6 @@ that a copy is genuine, compute its SHA-256 (on a Mac: `shasum -a 256 index.html
 | v29 | 27 Nov 2026 | index.html | 78e538f44e7ed078b68b9262e3b69e12dd851330069add667fc150151f5ebeef |
 | v29 | 27 Nov 2026 | source/paper-source.txt | 950f3bec52b6b309213e6db274856fe407863931e5eb08561bfba8449427b53b |
 | v29 | 27 Nov 2026 | everything-open PDF (not in the repository; 1,613 pages) | bdbb773ff4721a6162aa08b399bf90333e557d0f730969def26373f74373baaf |
+| v37 (first publication) | 27 Nov 2026 | index.html | cbe312e89cd269c90ef2607f25a0add378cec4fa4e391dbeb056743732f5ad42 |
+| v37 | 27 Nov 2026 | source/paper-source.txt | 5233c5778eebbe984344f2d28eefd94a7af1b92a9ea953a2e23be5a5cb752004 |
+| v37 | 27 Nov 2026 | everything-open PDF (2,098 pages) | 1242a44d446ce1ac2c24ffdf47a10b3cd71a84df9db654647f8b39e33fae195b |
