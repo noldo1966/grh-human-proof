@@ -6,7 +6,7 @@ By Arnoldo Miranda, written with the assistance of Claude (Anthropic) through Co
 
 This is a human-language proof of the Riemann Hypothesis and of the Generalized Riemann Hypothesis for Dirichlet L-functions, written from the compact edition of the Lean proof (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058). It is layered: the top layer reads as a research paper, and every step can be opened, layer by layer.
 
-**Current version: v38 (29 Nov 2026).** Its top layer is complete above 244 named open steps (158 in the proof's own argument, 86 in its library), each proved in Lean and listed with this version (Appendix B of the page); 26 steps cite published theorems with their bridges written out. Theorem 1.1 and Corollary 1.2 are therefore proved on the page conditionally on those named open steps. Removing them is planned and ongoing work: the goal is no open step at all. The first publication, v37 (27 Nov 2026), had 248.
+**Current version: v39 (29 Nov 2026).** Its top layer is complete above 242 named open steps (158 in the proof's own argument, 84 in its library), each proved in Lean and listed with this version (Appendix B of the page); 30 steps cite published theorems with their bridges written out. Theorem 1.1 and Corollary 1.2 are therefore proved on the page conditionally on those named open steps. Removing them is planned and ongoing work: the goal is no open step at all. The first publication, v37 (27 Nov 2026), had 248.
 
 ## What is here
 
