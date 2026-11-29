@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Step 11 - build paper, generator v8.1 (27 Nov 2026).
+"""Step 11 - build paper, generator v8.5 (28 Nov 2026).
+New in v8.5 (28 Nov 2026): PDFs by depth. --pdf-depth takes a list such as "1,2,3,all". Depth n prints every layer
+down to layer n (layer 1 is the top layer), wherever that layer exists: a branch that ends sooner is printed in
+full and simply ends; "all" is the everything-open PDF. Where a step goes deeper than the PDF, the words that
+open a deeper layer are marked with a small triangle and a line "Expands further" follows the step, so a step
+left unexpanded is seen as a choice of depth, not a gap. The note on the first page says which depth the PDF
+shows. The web page is unchanged.
 New in v8.1 (27 Nov 2026), a small revision of v8:
   1. "Open everything in this section" now shows the floating Back box, as a jump does (navigation v4: a history
      state is pushed and the depth is counted). Its label says what was opened, for example "Section 4: opened
@@ -733,6 +739,9 @@ html.anch:not(.noanchor),html.anch:not(.noanchor) body{overflow-anchor:auto}
 .row.notice a,.row.pnote a{color:inherit}
 /* paragraph spacing, 27 Nov 2026 */.row.d0{margin-top:calc(6pt*var(--z))}.row.d0.title,.row.d0.author,.row.d0.notice,.row.d0.toc,.row.d0.tochead,.row.d0.pnote,.row.d0.tocend{margin-top:0}.row.d0.list{margin-top:calc(6pt*var(--z))}.row.d0.sub{margin-top:calc(9pt*var(--z))}.row.dl,.row.dl.nf{padding-top:calc(6pt*var(--z))}.row li+li{margin-top:calc(3pt*var(--z))}.row.d0.sub{margin-top:calc(12pt*var(--z))}.row ul:not(:first-child),.row ol:not(:first-child){margin-top:calc(6pt*var(--z))}.row li+li{margin-top:calc(6pt*var(--z))}.row ul+p,.row ol+p{margin-top:calc(6pt*var(--z))}.row p.after{margin-top:calc(6pt*var(--z))}
 .row.pnote{display:none}
+.row.cutn{font:italic calc(8pt*var(--z))/calc(11pt*var(--z)) Georgia,serif;color:#45545b;text-indent:0;text-align:left;margin-left:calc(var(--ind)*var(--dd));padding:calc(1pt*var(--z)) 0 calc(3pt*var(--z))}
+.row.cutn b{font-style:normal;color:var(--acc)}
+.ak.cut::after{content:"\25B8";font-size:.7em;vertical-align:.35em;color:var(--acc);margin-left:1pt}
 .row.author .by{font-style:normal}.row.author .nm{font-variant:small-caps;letter-spacing:.02em}
 .row.tochead{text-align:center;padding-bottom:calc(6pt*var(--z));text-indent:0}
 .row.toc{display:flex;text-align:left}
@@ -923,10 +932,10 @@ function fill(r){                  // put the typeset template into the row: onl
 }
 function akApply(r){
   if(!r._filled||!r._ctx||!r._aks)return;const n=N[r.dataset.nid],inst=r.dataset.inst,anc=r._ctx;
-  const st=r._aks.map(s=>{const k=+s.dataset.k,a=n.a[k],key=inst+'|a'+k,cyc=anc.has(a.t)||!N[a.t];return cyc?2:(open.has(key)?1:0);}).join('');
+  const CU=window.__cut;const st=r._aks.map(s=>{const k=+s.dataset.k,a=n.a[k],key=inst+'|a'+k,cyc=anc.has(a.t)||!N[a.t];return cyc?2:(open.has(key)?1:(CU&&CU.has(key)?3:0));}).join('');
   if(st===r._akst)return;r._akst=st;
   r._aks.forEach((s,i)=>{const k=+s.dataset.k,key=inst+'|a'+k,v=+st[i],cyc=v===2,on=v===1;s.dataset.key=key;
-    s.classList.toggle('cyc',cyc);s.classList.toggle('on',on);const pp=s.querySelector('.akp');const t=on?'−':'+';if(pp&&pp.textContent!==t)pp.textContent=t;
+    s.classList.toggle('cyc',cyc);s.classList.toggle('on',on);s.classList.toggle('cut',v===3);const pp=s.querySelector('.akp');const t=on?'−':'+';if(pp&&pp.textContent!==t)pp.textContent=t;
     s.title=cyc?'Already open above':(on?'Close this layer':'Open the layer for this term');});
 }
 function lpApply(r){const b=r._lp;if(!b)return;const on=open.has(r.dataset.inst+'|L');if(b._on===on)return;b._on=on;b.classList.toggle('on',on);b.textContent=on?'−':'+';b.setAttribute('aria-expanded',on);}
@@ -944,6 +953,14 @@ function emit(nid,inst,depth,anc,out,notes){
   }
   const r0=rows.get(inst+'#0');if(r0)lpApply(r0);
   if(open.has(inst+'|L')){const s=out.length;n.line.forEach(k=>emit(k,inst+'/'+k,depth+1,anc2,out,notes));mark(out,s,inst+'|L');}
+  const CU=window.__cut;if(CU&&CU.size){       // v8.5: this step goes deeper than the PDF shows
+    let ca=false;n.a.forEach((a,k)=>{if(CU.has(inst+'|a'+k))ca=true;});const cl=CU.has(inst+'|L');
+    if(ca||cl){const key=inst+'#x';let r=rows.get(key);
+      if(!r){const what=ca&&cl?'the words marked \u25B8 and the layer under this step':(ca?'the words marked \u25B8':'the layer under this step');
+        r=el('div','row cutn','<b>Expands further.</b> Below this depth: '+what+'. Open them on the web page, or in a deeper PDF.');
+        r.dataset.cinst=inst;r._fixed=true;r._filled=true;r._note=true;rows.set(key,r);}
+      r._depth=depth;r.style.setProperty('--dd',Math.min(depth,12));out.push(r);}
+  }
   if(depth>0&&n.np){const first=rows.get(inst+'#0');if(first)first._fl|=4;}
 }
 function mark(out,s,key){
@@ -958,7 +975,8 @@ function sequence(){
   out.push(fixed('@title','title',esc(M.title)));
   if(M.author)out.push(fixed('@author','author','<span class="by">By</span> <span class="nm">'+esc(M.author)+'</span>'));
   if(FB.notice)out.push(fixed('@notice','notice',FB.notice));
-  if(V8.pdfNote)out.push(fixed('@pnote','pnote',V8.pdfNote));      // printed only: how to report a problem from paper
+  if(V8.pdfNote)out.push(fixed('@pnote','pnote',V8.pdfNote));
+  if(window.__pdfDepthNote)out.push(fixed('@pdepth','pnote',window.__pdfDepthNote));   // v8.5: which depth this PDF shows      // printed only: how to report a problem from paper
   out.push(fixed('@tochead','tochead','Contents'));
   D.secs.forEach((s,i)=>{const r=fixed('@toc'+i,'toc'+(i===D.secs.length-1?' tocend':''),'<span class="tt" data-sec="'+i+'">'+secLabel(s)+'</span><span class="tn"></span>');out.push(r);});
   D.secs.forEach((s,i)=>{
@@ -1031,19 +1049,22 @@ function lzTopRow(){               // the first line under the bar, to keep it s
   return best;
 }
 // ---- opening everything in a section (v8), in slices, with the progress shown ----
-function openAll(S,secs,seen){     // as v7's Open every layer, over the given sections; a shared step opens only where it first appears
-  seen=seen||new Set();
-  function go(nid,inst,anc){
-    const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);
+function openAll(S,secs,seen,maxd,cut){     // as v7's Open every layer, over the given sections; a shared step opens only where it first appears
+  // v8.5: maxd = the number of layers to show (layer 1 is the top layer; default all); a key cut by the depth goes in cut
+  seen=seen||new Set();maxd=maxd||Infinity;window.__maxDepth=0;
+  function go(nid,inst,anc,d){
+    const n=N[nid];if(!n)return;const anc2=new Set(anc);anc2.add(nid);if(d+1>window.__maxDepth)window.__maxDepth=d+1;
     n.a.forEach((a,k)=>{
       if(anc2.has(a.t)||!N[a.t])return;
       const shared=!isKid(nid,a.t);
-      if(shared&&seen.has(a.t))return; if(shared)seen.add(a.t);
-      S.add(inst+'|a'+k);go(a.t,inst+'/a'+k+':'+a.t,anc2);
+      if(shared&&seen.has(a.t))return;
+      if(d+1>=maxd){if(cut)cut.add(inst+'|a'+k);return;}
+      if(shared)seen.add(a.t);
+      S.add(inst+'|a'+k);go(a.t,inst+'/a'+k+':'+a.t,anc2,d+1);
     });
-    if(n.line.length){S.add(inst+'|L');n.line.forEach(k=>go(k,inst+'/'+k,anc2));}
+    if(n.line.length){if(d+1>=maxd){if(cut)cut.add(inst+'|L');}else{S.add(inst+'|L');n.line.forEach(k=>go(k,inst+'/'+k,anc2,d+1));}}
   }
-  (secs||D.secs.map((_,i)=>i)).forEach(i=>D.secs[i].nodes.forEach(nid=>go(nid,nid,new Set())));
+  (secs||D.secs.map((_,i)=>i)).forEach(i=>D.secs[i].nodes.forEach(nid=>go(nid,nid,new Set(),0)));
   return S;
 }
 const SECK={};
@@ -1550,12 +1571,13 @@ window.__v8={
   setToc:pages=>{pages.forEach((p,i)=>{const t=rows.get('@toc'+i);if(t)t.querySelector('.tn').textContent=p==null?'':String(p);});},
   stats:()=>({rows:PG.children.length,elements:document.getElementsByTagName('*').length,blocks:BLK.size,open:open.size}),
   // the PDF is printed in parts, each with only some layers open, so a part fits in the browser's memory
-  pdfPlan:()=>{const S=openAll(new Set()),tops=[];D.secs.forEach((s,i)=>s.nodes.forEach(nid=>tops.push({sec:i,nid:nid,keys:[...S].filter(k=>k.split('|')[0].split('/')[0]===nid).length})));
-    window.__pdfS=S;document.body.classList.add('pdfmode');return tops;},
+  pdfPlan:(maxd)=>{openAll(new Set());const md=window.__maxDepth;
+    const CUT=new Set(),S=openAll(new Set(),undefined,undefined,maxd||Infinity,CUT),tops=[];window.__cut=CUT;window.__pdfDepthNote=(maxd&&maxd<md)?('This PDF shows the proof to depth '+maxd+' of '+md+' (depth 1 is the top layer). A branch whose proof ends sooner is printed in full. Where a step goes deeper, the words that open a deeper layer are marked \u25B8 and a line <b>Expands further</b> follows the step: a step left unexpanded here is a choice of depth, not a gap in the proof.'):'';D.secs.forEach((s,i)=>s.nodes.forEach(nid=>tops.push({sec:i,nid:nid,keys:[...S].filter(k=>k.split('|')[0].split('/')[0]===nid).length})));
+    window.__pdfS=S;window.__maxDepth=md;document.body.classList.add('pdfmode');return {tops:tops,maxDepth:md,cut:CUT.size};},
   showTops:async (nids,label)=>{const S=window.__pdfS,T=new Set(nids);lzCancel();open.clear();
     const K=[...S].filter(k=>T.has(k.split('|')[0].split('/')[0]));refresh();await openKeys(K,label||'Opening for the PDF',-1,(i,n)=>{if(window.__progress)window.__progress(i,n);});
     return {rows:PG.children.length,elements:document.getElementsByTagName('*').length};},
-  rowList:()=>[...PG.children].map((r,i)=>[r.dataset.inst!=null?r.dataset.inst.split('/')[0]:(r.classList.contains('sec')||r.classList.contains('sub')?'@sec'+r.dataset.sec:'@'),r._depth||0,r.getElementsByTagName('*').length]),
+  rowList:()=>[...PG.children].map((r,i)=>[(r.dataset.inst||r.dataset.cinst)!=null?(r.dataset.inst||r.dataset.cinst).split('/')[0]:(r.classList.contains('sec')||r.classList.contains('sub')?'@sec'+r.dataset.sec:'@'),r._depth||0,r.getElementsByTagName('*').length]),
   printOnly:(a,b,start,first)=>{const ch=PG.children;for(let i=0;i<ch.length;i++)ch[i].classList.toggle('px',i<a||i>=b);
     document.documentElement.style.counterReset='page '+(start-1);
     document.getElementById('pfirst').disabled=!first;
@@ -1588,7 +1610,7 @@ TEXT_WIDTHS = {
 
 def say(msg):
     import time
-    print("[build v8.1 %7.1f s] %s" % (time.time() - T_START, msg), flush=True)
+    print("[build v8.5 %7.1f s] %s" % (time.time() - T_START, msg), flush=True)
 
 
 def measure_text_widths(keys):
@@ -1743,7 +1765,7 @@ def build_page(a, header, sections, ids, kids, fbcfg, notice, output="svg"):
     return page, data, tpl, out, store
 
 
-def build_pdf(a, html_path, pdf_path, nsecs):
+def build_pdf(a, html_path, pdf_path, nsecs, depth=0):
     """Every layer open (the set v7's "Open every layer" opened), printed by headless Chromium with CSS paged
     media. The whole document open at once does not fit in a browser's memory, so it is printed in parts: the
     page opens the layers under a few top-level steps at a time, and prints a run of at most --pdf-part-lines
@@ -1753,6 +1775,7 @@ def build_pdf(a, html_path, pdf_path, nsecs):
     from playwright.sync_api import sync_playwright
     import pypdf
     t0 = time.time()
+    DEPTH = depth or 0
     tmp = tempfile.mkdtemp(prefix="pdf-v8-")
     LIM = a.pdf_part_lines
     parts = []      # (file, first page, number of pages, sections whose heading is in it)
@@ -1784,7 +1807,7 @@ def build_pdf(a, html_path, pdf_path, nsecs):
             pg.on("pageerror", lambda e: say("  page error: %s" % e))
             pg.goto("file://" + os.path.abspath(html_path), timeout=600000)
             pg.wait_for_function("document.body.dataset.ready==='1'", timeout=600000)
-            pg.evaluate("() => window.__v8.pdfPlan()")
+            pg.evaluate("(d) => window.__v8.pdfPlan(d)", DEPTH)
             if group is not None:
                 pg.evaluate("([g, l]) => window.__v8.showTops(g, l)", [group, label])
             state["pg"], state["group"] = pg, group
@@ -1792,7 +1815,12 @@ def build_pdf(a, html_path, pdf_path, nsecs):
 
         say("PDF: loading the page in headless Chromium")
         pg = fresh(None, "")
-        tops = pg.evaluate("() => window.__v8.pdfPlan()")
+        plan0 = pg.evaluate("(d) => window.__v8.pdfPlan(d)", DEPTH)
+        tops = plan0["tops"]
+        if depth:
+            say("PDF: depth %d of %d layers; %s places expand further" % (depth, plan0["maxDepth"], format(plan0["cut"], ",")))
+        else:
+            say("PDF: every layer open (%d layers at the deepest)" % plan0["maxDepth"])
         heads = pg.evaluate("() => (window.__v8.sections()).map(s => (s.num ? s.num + '. ' : '') + s.name)")
         total_keys = sum(t["keys"] for t in tops)
         say("PDF: %d top-level steps; %s layers to open in all" % (len(tops), format(total_keys, ",")))
@@ -1893,7 +1921,7 @@ def build_pdf(a, html_path, pdf_path, nsecs):
     for si, pno in enumerate(tocs):
         if pno:
             w.add_outline_item(heads[si], pno - 1)
-    w.add_metadata({"/Title": "%s (every layer open)" % pg_title(html_path), "/Author": "Arnoldo Miranda"})
+    w.add_metadata({"/Title": "%s (%s)" % (pg_title(html_path), ("depth %d" % depth) if depth else "every layer open"), "/Author": "Arnoldo Miranda"})
     with open(pdf_path, "wb") as fh:
         w.write(fh)
     shutil.rmtree(tmp, ignore_errors=True)
@@ -1924,6 +1952,7 @@ def options():
     ap.add_argument("--canonical-url", default="", help="address where the current version is always published (v7; empty until publication)")
     ap.add_argument("--page-url", default="", help="address of the page, named on the PDF's first page for reporting problems (v8; default: --canonical-url; empty: 'the published page')")
     ap.add_argument("--html-name", default="", help="file name of the page (v8; default '<prefix> - layered.html')")
+    ap.add_argument("--pdf-depth", default="all", help="v8.5: the PDFs to print, by depth, as a list such as '1,2,3,all'; depth n shows layers 1 to n ('<prefix> - depth n.pdf'), 'all' every layer ('<prefix> - everything open.pdf'); default 'all'")
     ap.add_argument("--no-pdf", action="store_true", help="do not build the everything-open PDF (v8)")
     ap.add_argument("--no-pdf-link", action="store_true", help="leave out the 'Everything open (PDF)' link in the bar (v8)")
     ap.add_argument("--pdf-part-lines", type=int, default=1500, help="the most lines printed in one part of the PDF (v8; default 1500)")
@@ -2007,7 +2036,11 @@ def main():
         pdf_html = os.path.join(tmpd, os.path.basename(html_path))
         with open(pdf_html, "w", encoding="utf-8") as fh:
             fh.write(page2)
-        build_pdf(a, pdf_html, prefix + " - everything open.pdf", len(data["secs"]))
+        for dv in [x.strip() for x in a.pdf_depth.split(",") if x.strip()]:
+            dn = 0 if dv.lower() == "all" else int(dv)
+            name = prefix + (" - everything open.pdf" if dn == 0 else " - depth %d.pdf" % dn)
+            say("PDF: %s" % (("depth %d (layers 1 to %d)" % (dn, dn)) if dn else "every layer open"))
+            build_pdf(a, pdf_html, name, len(data["secs"]), dn)
         import shutil
         shutil.rmtree(tmpd, ignore_errors=True)
     say("stage 5 of 5: done")
