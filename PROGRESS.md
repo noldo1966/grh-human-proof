@@ -1,16 +1,16 @@
-# Progress (29 Nov 2026), version v41
+# Progress (29 Nov 2026), version v42
 
 Paper source: source/paper-source.txt, written from the compact edition of the Lean proof (lsernau/grh-lean, folder grh-compact, commit 72fead1; Lean v4.35.0, Mathlib 56a0058).
 
-## Status of v41
+## Status of v42
 
-- Review verdict: the top layer is COMPLETE above its named breaks (fresh review of what v41 changes, 29 Nov 2026). The 4 steps that v41 adds or closes were also reviewed in place by an independent reviewer: one break in an older step that uses them and minor items were fixed, and the fixes were confirmed; no false step.
-- Nodes: 1,696 in all: 1,134 proved on the page, 238 open breaks, 186 definitions, 30 cited published results, 108 orientation (not steps of the proof). These counts include the 35 nodes of the front matter and appendices.
-- Open named steps: 238, of which 158 are in New (the proof's own argument) and 80 in Lib (its library). Each states its claim and names the Lean declarations that prove it; the full list is Appendix B of the page.
-- Closed since v40 (3): the facts on the Bessel groups; the measure and the cutoff; the cutoff.
+- Review verdict: the top layer is COMPLETE above its named breaks (fresh review of what v42 changes, 29 Nov 2026). The 15 steps that v42 adds or closes were also reviewed in place by an independent reviewer: no break and no false step; the minor items were fixed, and the fixes were confirmed.
+- Nodes: 1,709 in all: 1,148 proved on the page, 236 open breaks, 186 definitions, 30 cited published results, 108 orientation (not steps of the proof). These counts include the 35 nodes of the front matter and appendices.
+- Open named steps: 236, of which 158 are in New (the proof's own argument) and 78 in Lib (its library). Each states its claim and names the Lean declarations that prove it; the full list is Appendix B of the page.
+- Closed since v41 (2): the invariance facts for the library's measure; weak approximation above l.
 - Cited published results: 30 (2 Serre, 2 Tate, 3 Borel, 5 Green, 7 Neukirch, 11 Silverman), each quoted exactly with its bridge written out.
-- Share of the Lean proof on the page (progress tracker, version 3, weighted by statement length): at v41, 13.51% of the 13,551 declarations of the folders New and Lib (New 17.01%, Lib 12.20%), and 14.98% of the part reached from the main theorems (12.83% and 14.23% at v33). The three steps closed in v41 did not move these figures: the tracker's reader classes the Lean declarations of those steps as not yet on the page (2) or to check by hand (1), because the read lines of the closed steps do not name them in the form the reader takes as a node's own result. This is a limit of the tracker's reading, to be looked into; the count of open steps is the measure of v41's progress.
-- History of open steps: 346 (v21), 274 (v26), 261 (v27), 256 (v30, v31), 248 (v33, v37), 244 (v38), 242 (v39), 241 (v40), 238 (v41).
+- Share of the Lean proof on the page (progress tracker, version 3, weighted by statement length): at v42, 13.55% of the 13,551 declarations of the folders New and Lib (New 17.01%, Lib 12.26%), and 15.02% of the part reached from the main theorems (12.83% and 14.23% at v33). The tracker's reader does not count every step the merges close: it classes some declarations of closed steps as not yet on the page or to check by hand, because the read lines of those steps do not name them in the form it takes as a node's own result. The count of open steps is the measure of progress; the tracker's reading limit is to be looked into.
+- History of open steps: 346 (v21), 274 (v26), 261 (v27), 256 (v30, v31), 248 (v33, v37), 244 (v38), 242 (v39), 241 (v40), 238 (v41), 236 (v42).
 - Theorem 1.1 and Corollary 1.2 are proved on the page conditionally on the named open steps. This is not yet a complete human-language proof; it becomes one when every open step is proved on the page or replaced by a cited published theorem with its bridge. The goal is 0 open steps.
 
 ## Lean checks (on our copy of the build; full report in build-report/)
