@@ -12,6 +12,15 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
+**Fixed in v49 (2 Dec 2026), errors in v48:**
+
+1. The box product and the flip (s5.A.seesaw.defs.exact.eval.box, an open step under Theorem A): its statement did not state its claim; it began "To be stated exactly from the library". It now states the claim exactly, as Lean does, and the step is proved.
+2. The evaluation maps (s5.A.seesaw.defs.exact.eval.def, a definition under Theorem A): it defined the space V^- as "V with its form negated", which, read literally, is not a hermitian space with a point, and leaves the point unspecified. It now defines V^- as Lean does.
+3. The definitions of the theta datum (s5.defs.theta.datum.defs): they wrote a power of the vacuum vector where the Gaussian exp(-x*x/2) was meant, integrated against a measure they did not name, and left two choices unfixed (a joint harmonic "fixed once", and coefficients "chosen so that"). The Gaussian is written, the measure is named, and both choices are now the library's fixed choices.
+4. The space of maps and the pair theta kernel (s5.C.vol.rows.crude.grid.lib.hom), and three proved steps (s5.C.tw.exist.lifts.adj.arrow.equiv, s5.C.tw.exist.lifts.transfer.hecke.lift, s5.C.vol.rows.crude.initial.lin): they called a kernel a theta kernel citing a fact that does not give the boundedness of the theta functional. Each now cites the clause of the open step on theta functionals that does.
+5. The edge (s5.A.seesaw.unfold.arrow.edge, an open step under Theorem A): it described an edge by a paraphrase looser than the conditions of the edge fact it means. It now refers to those conditions; its claim is unchanged.
+6. The character of the vacuum datum (s5.A.seesaw.out.fac, an open step under Theorem A): it was stated for every index j ≥ 0, although the objects it names exist on the page only for 0 ≤ j < m. It is now stated for those indices, and proved.
+
 **Fixed in v48 (2 Dec 2026), errors in v47:**
 
 1. The theta functionals and the map θ_V at every exponent (s5.C.vol.rows.crude.grid.lib.prim.data.theta, an open step, used by the constant C_0): the constant C_0 and its steps used, at every exponent, the theta functionals and the map θ_V built from them with the Weil operator, but the open step on theta functionals was stated only for the field of the data, so these inputs were not listed. The open step is now stated at every exponent, with a clause that θ_V is a continuous linear map, as Lean proves; it stays open.
