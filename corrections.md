@@ -10,7 +10,7 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 ## Corrections found by our own checking
 
-These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. Corrections of earlier versions are recorded in VERSIONS.md.
+These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
 **Fixed in v47 (2 Dec 2026), errors in v46:**
 
@@ -18,6 +18,50 @@ These were found by the independent checks and reviews of each version, not by r
 2. The data inner product (s4.data.c0.inner, a definition in Section 4): the definition did not name the measure of its integral. It now names the vacuum measure, as Lean does.
 3. A power of the finite multiplier (s4.data.c0.shared.weildataexistschifinpoweqprod, a proved step in Section 4), and the open inputs of the constant C_0: the proof covered only the exponent of the data, while the statement and the constant C_0 use it at every exponent; and the layer of C_0 used a splitting character at every exponent that the list of open steps did not include. The facts needed are now proved at every exponent, and part (i) of the open step on the splitting character (s5.defs.twist.exist.split) is stated at every exponent, as Lean proves it, so that input is a listed open step.
 4. The rule for open steps (Section 1): the page did not state the rule. It now says that an open step's claim is kept as listed until it is proved, that a symbol in it is renamed only by the author's decision, and that a statement found to be wrong or incomplete is corrected only by the author's decision, recorded as a correction.
+
+**Fixed in v46 (1 Dec 2026), errors in v45 (present since v37); notation:**
+
+1. The objects of the seesaw proof (s5.A.seesaw.defs, a definition under Theorem A): the letter k stood both for the rank and for a string index in three definitions of the same step. The string index is now written q.
+2. The odd Tate–Shafarevich bound (s5.C.tw.exist.budget.sha, a proved step under Theorem C): the letter d stood both for the fixed prime d and for natural numbers d, d_1, d_2, d_3 in one proof. The natural numbers are now written q, q_1, q_2, q_3.
+3. Claim 7c (s2.landau.gt.pts, a proved step in Section 2): the symbol A_0 was used without a definition or a link to one. Its definition and a link are now given.
+4. The Weil-data element (s4.data.c0.inner and 30 other steps): one element was written under three names, ȷ, ȷ_W and ȷ_0, and ȷ is also the letter reserved for the places of ℂ above ℓ. It is now written ȷ_0 on the whole page, by the author's decision; in one open step (s5.A.seesaw.unfold.gen.base) this changes the symbol and nothing else.
+5. Fact on the spaces (s5.defs.theta.spaces and 3 other steps): π_g stood both for a finite idele and for the element of 𝒪_K generating the ideal (π_g). The idele is now written π̂_g, by the author's decision.
+
+**Fixed in v45 (1 Dec 2026), error in v44:**
+
+1. The finite character is trivial on the units of the integral adeles (s5.C.vol.rows.crude.grid.lib.prim.data.ops.act.unit, a proved step under Theorem C): it relied on a Mathlib result under a name that does not exist, NumberField.FinitePlace.one_lt_absNorm_nnreal, and applied it without checking its hypotheses. It now cites the result under its real name, NumberField.HeightOneSpectrum.one_lt_absNorm_nnreal, and states and checks its four hypotheses for the ring of integers of E.
+
+**Fixed in v44 (1 Dec 2026), errors in v43 (present since v37):**
+
+1. Lemma 4.2.3, the places as a group (s4.remeq.ident, a proved step in Section 4): the definition of the embeddings Φ_v (s5.defs.field) used "the embedding ψ_0 fixed in" this lemma, but the lemma's statement did not fix ψ_0; only its proof did. The statement now fixes ψ_0 for the whole paper, a change approved by the author.
+2. Finite images and tight frames (s4.data.c0.frames, a definition in Section 4): the embedding Φ_τ was "the embedding attached to τ by the library", a term the page did not define. It is now defined on the page: Φ_τ = ψ_0 ∘ h_τ, with h_τ the automorphism of E over K whose place is τ.
+3. The data inner product (s4.data.c0.inner, a definition in Section 4): the vacuum function uses the condition Im Φ_w(ȷ_0) > 0 of the Weil data, which the definition did not state. The definition now states it, a change approved by the author.
+4. Facts on the Weil element and the different (s5.A.seesaw.defs.exact.grad.consts, a proved step under Theorem A): the proof took the two conditions of the Weil element from the library, not from a statement on the page, and it identified two embeddings and two conjugations without saying why. It now takes the conditions from the data inner product and proves both identifications.
+5. The Weil data of E (used from Section 4 on): the page used the Weil data of E (ȷ_0, c_0 and α, with their conditions) but never showed that E has them. They are now written out (s5.C.vol.rows.crude.grid.lib.prim.data.ops.vacweil) and their conditions are proved (ops.vacdata, "E has Weil data"); the splitting character stays a named open step (s5.defs.twist.exist.split).
+
+**Fixed in v43 (1 Dec 2026), errors in v42 (present since v37):**
+
+1. The data space (s5.C.vol.rows.crude.grid.lib.prim.data, a definition under Theorem C): it asserted that the vacuum lies in the data space, which is a claim, not a definition, and nothing on the page proved it. The claim is now a named open step, the vacuum lies in the data space (ops.vacmem), so the open steps rose from 236 to 237; that step was proved in v44.
+2. The same definition: it used the condition Im Φ(ȷ_0) > 0 of the Weil data, which no statement on the page gave; the page stated only the conjugation condition. The definition now states the two conditions of the Weil data it uses, a change approved by the author.
+
+**Fixed in v42 (29 Nov 2026), errors in v41 (present since v37):**
+
+1. The objects of the seesaw proof (s5.A.seesaw.defs, a definition under Theorem A) and the constructions named in them (s5.A.seesaw.defs.exact): both called the measure on the Bessel quotient [Bes(gr)] invariant; no step proved or used that. The word is removed, and "finite" now points to the step that proves it.
+2. The inverse keeps the columns (s5.A.seesaw.unfold.step.shared.gradingmembesselgroupiff.inv, a proved lemma under Theorem A): its statement used "the condition of the parent node", which is defined only in the parent's proof, and its proof used two facts the statement did not give, that the index set is finite and the grades of the indices. The statement now gives the condition, the finiteness and the grades.
+3. Notation for one unfolding step (s5.A.seesaw.unfold.step.defs, a definition under Theorem A): it called the rational points that lower no weight "the group of" such points, but nothing proved that they form a group. They are now "the set of" such points, and a new proved lemma (s5.A.seesaw.unfold.step.defs.grp) shows that they form a subgroup.
+
+**Fixed in v41 (29 Nov 2026), errors in v40 (present since v37):**
+
+1. Definiteness of the Petersson product (s5.defs.forms.space.def, a proved step in Section 5): it used that G(s) carries the Borel σ-algebra of its topology, a fact stated only inside the proofs of other steps. It now takes the fact from the statement of a proved lemma (s5.shared.spaceisfinitemeasurequotmeasure.top); no count changed.
+2. The cutoff (s5.A.seesaw.unfold.sum.cutoff, then an open step under Theorem A): its general statement asked for a "right invariant" measure, but the proof needs that right multiplication be measurable, which the statement did not say. The statement now says so, by the author's choice; its only use is unchanged.
+
+**Fixed in v39 (29 Nov 2026), error in v38 (present since v37):**
+
+1. Compactness and discreteness (s5.B.col.idx.fin.top, a proved step under Theorem B): Part 3 took the continuity of matrix multiplication from the proof of another step (Part 1 of the proof of s5.B.col.idx.open.prin), not from a statement. It is now argued in place from the statement that the finite adeles form a topological ring.
+
+**Fixed in v37, corrected (27 Nov 2026), error in v37 as first published:**
+
+1. The foundation and what remains open (s1.found, Section 1): the opening sentence gave the label (F2) to two different things, the published theorems cited and the list of named open steps. It now reads "rests on one foundation, (F1), and on (F2): the published theorems cited, ..., and a list of named open steps." (The record does not say how this error was found; it may not have come from our own checks.)
 
 ## Count
 

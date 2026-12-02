@@ -27,13 +27,57 @@
 <h2>Confirmed corrections</h2>
 <p>No correction has been confirmed yet. This page will list each one as soon as it is.</p>
 <h2>Corrections found by our own checking</h2>
-<p>These were found by the independent checks and reviews of each version, not by readers’ reports, and each was fixed by the author’s decision. Corrections of earlier versions are recorded in VERSIONS.md.</p>
+<p>These were found by the independent checks and reviews of each version, not by readers’ reports, and each was fixed by the author’s decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version’s changes.</p>
 <p><strong>Fixed in v47 (2 Dec 2026), errors in v46:</strong></p>
 <ol>
 <li>The pairing bound (s5.C.tw.exist.denom.op.pair, an open step under Theorem C): its statement could not be proved as written: without a bound on the rank of the auxiliary pair, which only an apt label family gives, the divisibility it needs fails. The statement now assumes an apt label family, as Lean's proof does at that point and as its one user already has; the step is then proved.</li>
 <li>The data inner product (s4.data.c0.inner, a definition in Section 4): the definition did not name the measure of its integral. It now names the vacuum measure, as Lean does.</li>
 <li>A power of the finite multiplier (s4.data.c0.shared.weildataexistschifinpoweqprod, a proved step in Section 4), and the open inputs of the constant C<sub>0</sub>: the proof covered only the exponent of the data, while the statement and the constant C<sub>0</sub> use it at every exponent; and the layer of C<sub>0</sub> used a splitting character at every exponent that the list of open steps did not include. The facts needed are now proved at every exponent, and part (i) of the open step on the splitting character (s5.defs.twist.exist.split) is stated at every exponent, as Lean proves it, so that input is a listed open step.</li>
 <li>The rule for open steps (Section 1): the page did not state the rule. It now says that an open step's claim is kept as listed until it is proved, that a symbol in it is renamed only by the author's decision, and that a statement found to be wrong or incomplete is corrected only by the author's decision, recorded as a correction.</li>
+</ol>
+<p><strong>Fixed in v46 (1 Dec 2026), errors in v45 (present since v37); notation:</strong></p>
+<ol>
+<li>The objects of the seesaw proof (s5.A.seesaw.defs, a definition under Theorem A): the letter <i>k</i> stood both for the rank and for a string index in three definitions of the same step. The string index is now written <i>q</i>.</li>
+<li>The odd Tate–Shafarevich bound (s5.C.tw.exist.budget.sha, a proved step under Theorem C): the letter <i>d</i> stood both for the fixed prime <i>d</i> and for natural numbers <i>d</i>, <i>d</i><sub>1</sub>, <i>d</i><sub>2</sub>, <i>d</i><sub>3</sub> in one proof. The natural numbers are now written <i>q</i>, <i>q</i><sub>1</sub>, <i>q</i><sub>2</sub>, <i>q</i><sub>3</sub>.</li>
+<li>Claim 7c (s2.landau.gt.pts, a proved step in Section 2): the symbol <i>A</i><sub>0</sub> was used without a definition or a link to one. Its definition and a link are now given.</li>
+<li>The Weil-data element (s4.data.c0.inner and 30 other steps): one element was written under three names, ȷ, ȷ<sub>W</sub> and ȷ<sub>0</sub>, and ȷ is also the letter reserved for the places of ℂ above ℓ. It is now written ȷ<sub>0</sub> on the whole page, by the author's decision; in one open step (s5.A.seesaw.unfold.gen.base) this changes the symbol and nothing else.</li>
+<li>Fact on the spaces (s5.defs.theta.spaces and 3 other steps): π<sub><i>g</i></sub> stood both for a finite idele and for the element of 𝒪<sub><i>K</i></sub> generating the ideal (π<sub><i>g</i></sub>). The idele is now written π̂<sub><i>g</i></sub>, by the author's decision.</li>
+</ol>
+<p><strong>Fixed in v45 (1 Dec 2026), error in v44:</strong></p>
+<ol>
+<li>The finite character is trivial on the units of the integral adeles (s5.C.vol.rows.crude.grid.lib.prim.data.ops.act.unit, a proved step under Theorem C): it relied on a Mathlib result under a name that does not exist, <code>NumberField.FinitePlace.one_lt_absNorm_nnreal</code>, and applied it without checking its hypotheses. It now cites the result under its real name, <code>NumberField.HeightOneSpectrum.one_lt_absNorm_nnreal</code>, and states and checks its four hypotheses for the ring of integers of <i>E</i>.</li>
+</ol>
+<p><strong>Fixed in v44 (1 Dec 2026), errors in v43 (present since v37):</strong></p>
+<ol>
+<li>Lemma 4.2.3, the places as a group (s4.remeq.ident, a proved step in Section 4): the definition of the embeddings Φ<sub><i>v</i></sub> (s5.defs.field) used "the embedding ψ<sub>0</sub> fixed in" this lemma, but the lemma's statement did not fix ψ<sub>0</sub>; only its proof did. The statement now fixes ψ<sub>0</sub> for the whole paper, a change approved by the author.</li>
+<li>Finite images and tight frames (s4.data.c0.frames, a definition in Section 4): the embedding Φ<sub>τ</sub> was "the embedding attached to τ by the library", a term the page did not define. It is now defined on the page: Φ<sub>τ</sub> = ψ<sub>0</sub> ∘ <i>h</i><sub>τ</sub>, with <i>h</i><sub>τ</sub> the automorphism of <i>E</i> over <i>K</i> whose place is τ.</li>
+<li>The data inner product (s4.data.c0.inner, a definition in Section 4): the vacuum function uses the condition Im Φ<sub><i>w</i></sub>(ȷ<sub>0</sub>) &gt; 0 of the Weil data, which the definition did not state. The definition now states it, a change approved by the author.</li>
+<li>Facts on the Weil element and the different (s5.A.seesaw.defs.exact.grad.consts, a proved step under Theorem A): the proof took the two conditions of the Weil element from the library, not from a statement on the page, and it identified two embeddings and two conjugations without saying why. It now takes the conditions from the data inner product and proves both identifications.</li>
+<li>The Weil data of <i>E</i> (used from Section 4 on): the page used the Weil data of <i>E</i> (ȷ<sub>0</sub>, <i>c</i><sub>0</sub> and α, with their conditions) but never showed that <i>E</i> has them. They are now written out (s5.C.vol.rows.crude.grid.lib.prim.data.ops.vacweil) and their conditions are proved (ops.vacdata, "<i>E</i> has Weil data"); the splitting character stays a named open step (s5.defs.twist.exist.split).</li>
+</ol>
+<p><strong>Fixed in v43 (1 Dec 2026), errors in v42 (present since v37):</strong></p>
+<ol>
+<li>The data space (s5.C.vol.rows.crude.grid.lib.prim.data, a definition under Theorem C): it asserted that the vacuum lies in the data space, which is a claim, not a definition, and nothing on the page proved it. The claim is now a named open step, the vacuum lies in the data space (ops.vacmem), so the open steps rose from 236 to 237; that step was proved in v44.</li>
+<li>The same definition: it used the condition Im Φ(ȷ<sub>0</sub>) &gt; 0 of the Weil data, which no statement on the page gave; the page stated only the conjugation condition. The definition now states the two conditions of the Weil data it uses, a change approved by the author.</li>
+</ol>
+<p><strong>Fixed in v42 (29 Nov 2026), errors in v41 (present since v37):</strong></p>
+<ol>
+<li>The objects of the seesaw proof (s5.A.seesaw.defs, a definition under Theorem A) and the constructions named in them (s5.A.seesaw.defs.exact): both called the measure on the Bessel quotient [Bes(gr)] invariant; no step proved or used that. The word is removed, and "finite" now points to the step that proves it.</li>
+<li>The inverse keeps the columns (s5.A.seesaw.unfold.step.shared.gradingmembesselgroupiff.inv, a proved lemma under Theorem A): its statement used "the condition of the parent node", which is defined only in the parent's proof, and its proof used two facts the statement did not give, that the index set is finite and the grades of the indices. The statement now gives the condition, the finiteness and the grades.</li>
+<li>Notation for one unfolding step (s5.A.seesaw.unfold.step.defs, a definition under Theorem A): it called the rational points that lower no weight "the group of" such points, but nothing proved that they form a group. They are now "the set of" such points, and a new proved lemma (s5.A.seesaw.unfold.step.defs.grp) shows that they form a subgroup.</li>
+</ol>
+<p><strong>Fixed in v41 (29 Nov 2026), errors in v40 (present since v37):</strong></p>
+<ol>
+<li>Definiteness of the Petersson product (s5.defs.forms.space.def, a proved step in Section 5): it used that <i>G</i>(<i>s</i>) carries the Borel σ-algebra of its topology, a fact stated only inside the proofs of other steps. It now takes the fact from the statement of a proved lemma (s5.shared.spaceisfinitemeasurequotmeasure.top); no count changed.</li>
+<li>The cutoff (s5.A.seesaw.unfold.sum.cutoff, then an open step under Theorem A): its general statement asked for a "right invariant" measure, but the proof needs that right multiplication be measurable, which the statement did not say. The statement now says so, by the author's choice; its only use is unchanged.</li>
+</ol>
+<p><strong>Fixed in v39 (29 Nov 2026), error in v38 (present since v37):</strong></p>
+<ol>
+<li>Compactness and discreteness (s5.B.col.idx.fin.top, a proved step under Theorem B): Part 3 took the continuity of matrix multiplication from the proof of another step (Part 1 of the proof of s5.B.col.idx.open.prin), not from a statement. It is now argued in place from the statement that the finite adeles form a topological ring.</li>
+</ol>
+<p><strong>Fixed in v37, corrected (27 Nov 2026), error in v37 as first published:</strong></p>
+<ol>
+<li>The foundation and what remains open (s1.found, Section 1): the opening sentence gave the label (F2) to two different things, the published theorems cited and the list of named open steps. It now reads "rests on one foundation, (F1), and on (F2): the published theorems cited, ..., and a list of named open steps." (The record does not say how this error was found; it may not have come from our own checks.)</li>
 </ol>
 <h2>Count</h2>
 <p>Reports received: 0. Confirmed: 0. Declined: 0. Open: 0.</p>
