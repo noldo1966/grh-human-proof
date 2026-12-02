@@ -12,6 +12,15 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
+**Fixed in v48 (2 Dec 2026), errors in v47:**
+
+1. The theta functionals and the map θ_V at every exponent (s5.C.vol.rows.crude.grid.lib.prim.data.theta, an open step, used by the constant C_0): the constant C_0 and its steps used, at every exponent, the theta functionals and the map θ_V built from them with the Weil operator, but the open step on theta functionals was stated only for the field of the data, so these inputs were not listed. The open step is now stated at every exponent, with a clause that θ_V is a continuous linear map, as Lean proves; it stays open.
+2. Three steps stated at every exponent (s4.data.c0.frames.shared.existssubmemo part (b), the claim of the definition s4.data.c0.frames.shared.psif, and s5.shared.invmem): they were proved from facts stated only for the field of the data. Their proofs are rewritten at every exponent, with their statements unchanged.
+3. The data inner product (s4.data.c0.inner, a definition in Section 4): it asserted at every exponent that the form is bounded and that the Weil data have their properties, which the page did not prove there. Two steps now prove these at every exponent, and the definition points to them.
+4. The classes of points (s4.exist.classes, a proved step in Section 4), part (iv): it took an argument from inside the proof of Lemma 4.1.2 rather than from its statement. The argument is now written in place.
+5. The class sums (s5.pair.defs, a definition in Section 5): the class integral applied the class sum at levels that this definition's wording did not cover. The definition now covers every open subgroup of the maximal compact group K_0.
+6. Six lemmas on the Heisenberg facts (s4.data.c0.heis.wc and its children, proved steps): their statements did not say that they hold only for the field of the data, which is all their proofs give. They now say so, by the author's decision.
+
 **Fixed in v47 (2 Dec 2026), errors in v46:**
 
 1. The pairing bound (s5.C.tw.exist.denom.op.pair, an open step under Theorem C): its statement could not be proved as written: without a bound on the rank of the auxiliary pair, which only an apt label family gives, the divisibility it needs fails. The statement now assumes an apt label family, as Lean's proof does at that point and as its one user already has; the step is then proved.
