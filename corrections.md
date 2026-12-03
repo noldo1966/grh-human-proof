@@ -12,6 +12,22 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
+**Fixed in v50 (2 Dec 2026), errors in v49:**
+
+1. The finiteness of forms of a cusp type (s5.defs.chosen.dim.fin, an open step in the definitions of Section 5): its statement used the phrase "a cusp kernel of order B in the library's sense", which the page did not define. The clause is removed; the step obtains that property from the open step that states and defines it. It stays open.
+2. The branching property (s5.A.defs.chain.res.branch, a proved step under Theorem A): it was stated only for complex matrices, while a user needs it over the p-adic complex field. It is now stated over every field of characteristic 0, which its proof already gave.
+3. The terms of the Rallis inner product (s5.C.vol.ratio.factor.rallis.terms, a definition under Theorem C): it used "the library's level group" without defining it. It now points to the level cut out by the subgroup of the auxiliary pair, which is that group.
+4. Label families and aptness (s5.C.tw.exist.apt.def, a definition under Theorem C), item (R2): it left the weight of the line datum unspecified, and the claim of an open step was false without it. The weight is now recorded, as Lean has it.
+5. The row lemmas (s5.C.tw.exist.rowgood, rowgood.all, rowgood.type, rowone and rowone.type, proved steps under Theorem C, and the open step rowgood.all.twist): one symbol named two different objects for the same auxiliary pair. In the row lemmas it is renamed, and the statement of rowone.type now says in words what it is.
+6. The spanning of the crude rows (s5.C.vol.rows.crude.span, a proved step under Theorem C): its proof used a subgroup as a level without showing that it is open. The missing step is added.
+7. Orthonormal frames (s5.defs.theta.spaces.orth, a proved step in the definitions of Section 5): its statement gave less than its proof proves and a new user needs. It now states the explicit form of the frame.
+8. The objects of an auxiliary pair (s5.C.tw.exist.lifts.adj.def, a definition under Theorem C): it did not record the column numbers of the weight and the numbering of the index set, on which an open step depends. They are now recorded, as Lean has them.
+9. The collapse to the mean (s5.A.seesaw.unfold.step.collapse, an open step under Theorem A): it took the mean over a quotient that has no invariant mean. It now takes Lean's mean, over the adelic matrices modulo the rational ones, and is proved.
+10. The arrow pair data (s5.A.seesaw.defs.exact.eval.pair, an open step under Theorem A): its statement did not state its claim; it began "To be stated exactly from the Lean proof". It now states the claim exactly, as Lean does, and the step is proved.
+11. The evaluation maps (s5.A.seesaw.defs.exact.eval.def, a definition under Theorem A): it gave the wrong target set, and so the wrong codomain, for the last pair datum. Both are now as Lean has them.
+12. The space of maps (s5.C.vol.rows.crude.grid.lib.hom and s5.A.seesaw.defs.exact.eval.shared.spacesplittinghomtarget, definitions, and s5.A.defs.chain.kernel.rep and rep.gen, proved steps under Theorem A): they asserted in words that the library's space of maps is a hermitian space with a point. This is now proved once, in a shared definition placed before all its users (s5.defs.shared.spacehom), and every user points to it.
+13. Smaller corrections: the lemma s5.A.defs.chain.kernel.rep.gen no longer assumes "characters with weights", which its uses do not supply and its proof does not need; the definition s5.B.fill.moment.second.defs now states in words an equation it used; and a sentence of Appendix B that matched no Lean name is removed.
+
 **Fixed in v49 (2 Dec 2026), errors in v48:**
 
 1. The box product and the flip (s5.A.seesaw.defs.exact.eval.box, an open step under Theorem A): its statement did not state its claim; it began "To be stated exactly from the library". It now states the claim exactly, as Lean does, and the step is proved.
