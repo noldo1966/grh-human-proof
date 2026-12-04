@@ -12,6 +12,13 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
+**Fixed in v53 (4 Dec 2026), errors in v52:**
+
+1. The facts behind the grid definitions (s5.C.vol.rows.crude.grid.lib.facts, an open step under Theorem C), clause (i): as the page glossed it, it was stated for every character, for which it cannot hold, and twelve proved nodes used it. It is now stated for continuous automorphic characters, as Lean's AutChar; the definitions that rest on it (s5.C.vol.rows.crude.grid.lib.hom, lib.moves and lib, and s5.C.vol.rows.crude.period.lib.theta) are edited to match, and the proved nodes that use it (among them s5.C.vol.rows.crude.initial.lin, s5.C.tw.exist.lifts.adj.arrow.equiv and s5.C.tw.exist.lifts.transfer.hecke.lift) state why their characters are continuous. The step stays open.
+2. The pairing at the last stage (s5.A.seesaw.last.pair, an open step under Theorem A): its statement used the parameter l without naming it, and the definitions under Theorem A (s5.A.defs) did not state that the branching exponent is an integer where it is defined. The statement now names l = p_m and the definition states it, as Lean has them. The step is proved in v53.
+3. The matrix norm (in the definition of a cusp kernel of order B in s5.C.tw.exist.finite.hecke.facts.kernel.cusp, in condition (HE1) of s5.C.tw.exist.lifts.adj.arrow.edge, in the proved node s5.C.vol.rows.crude.grid.lib.prim.fock.real.arrow and in the statement of s5.C.vol.rows.crude.grid.facts.gap): it was used without being defined. It is now named as Lean's operator norm.
+4. The partial Hecke L-value of the fit families (s5.C.tw.fit, a definition under Theorem C): the page named it only as a value of the library's function. It is now defined on the page by its Euler product for real s > 1 and, at s = 1, as its limit from the right where that limit exists, as Lean defines it.
+
 **Fixed in v52 (3 Dec 2026), errors in v51:**
 
 1. The tensor product of the datum definitions (s5.defs.theta.datum.defs, a definition in the definitions of Section 5): it did not write the coordinate map at which the Heisenberg operators are applied, though a published proof (s5.defs.theta.datum.arrow) already read it that way. It now writes it, as Lean does. A clarification.
