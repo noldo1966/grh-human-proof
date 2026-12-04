@@ -28,6 +28,13 @@
 <p>No correction has been confirmed yet. This page will list each one as soon as it is.</p>
 <h2>Corrections found by our own checking</h2>
 <p>These were found by the independent checks and reviews of each version, not by readers’ reports, and each was fixed by the author’s decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version’s changes.</p>
+<p><strong>Fixed in v51 (3 Dec 2026), errors in v50:</strong></p>
+<ol>
+<li>The gradings of the stages (s5.A.seesaw.defs.exact.grad, a definition under Theorem A): at every stage after the first it fixed its bijection only as "any bijection, fixed once", while a published proof and a new one need it to be the bijection of the graded matrices. It is now that bijection, as in Lean, and the published proof's comparison at the first stage is written out.</li>
+<li>The existence of branching matrices (s5.A.defs.chain.res.branch.exist, an open step under Theorem A): it omitted the property that the matrix spans the branching maps, so the zero matrix satisfied it and the pairing at the last stage could not follow from it. The property is added, as Lean has it, and the branching property (s5.A.defs.chain.res.branch, a proved step) now states it. The step stays open.</li>
+<li>The same open step, and the branching property's proof: the proof identified two sets of rows whose standard fillings are fixed separately, which is not a step. The open step is now stated along a bijection onto the index set, as in Lean, and the proof applies it to the index set of the last stage directly; the restriction bound (s5.A.size.res), which uses the same matrix, now names the same index set and bijection.</li>
+<li>The objects of an auxiliary pair (s5.C.tw.exist.lifts.adj.def, a definition under Theorem C): it did not record the column numbers and the numbering of the pairs O_j(ϑ), which a statement uses; they are now recorded as Lean has them, with the row parameter's formula used at every natural number. The term "chosen squared modulus", used in the statement of an open step (s5.C.vol.ratio.lift.cmp.line.obj), is now defined.</li>
+</ol>
 <p><strong>Fixed in v50 (2 Dec 2026), errors in v49:</strong></p>
 <ol>
 <li>The finiteness of forms of a cusp type (s5.defs.chosen.dim.fin, an open step in the definitions of Section 5): its statement used the phrase "a cusp kernel of order B in the library's sense", which the page did not define. The clause is removed; the step obtains that property from the open step that states and defines it. It stays open.</li>
