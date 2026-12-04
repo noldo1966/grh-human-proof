@@ -12,6 +12,13 @@ No correction has been confirmed yet. This page will list each one as soon as it
 
 These were found by the independent checks and reviews of each version, not by readers' reports, and each was fixed by the author's decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version's changes.
 
+**Fixed in v52 (3 Dec 2026), errors in v51:**
+
+1. The tensor product of the datum definitions (s5.defs.theta.datum.defs, a definition in the definitions of Section 5): it did not write the coordinate map at which the Heisenberg operators are applied, though a published proof (s5.defs.theta.datum.arrow) already read it that way. It now writes it, as Lean does. A clarification.
+2. The alternative for lifts (s5.C.tw.exist.denom.op.alt, an open step under Theorem C): its statement used the phrase "eigenform at w with eigenvalues t_w", which the page defined only later. The statement now defines it, as Lean's eigenformsAt does. The step is proved in v52.
+3. The definition of lifts (s5.C.tw.exist.lifts.def, a definition under Theorem C): the test value X_w(O) of an auxiliary pair was used by statements and never defined. It is now defined, as Lean's AuxPair.testValue, with the convention that the inverse of 0 is 0.
+4. The Hecke polynomial operator (used by s5.C.tw.exist.lifts.def and s5.C.tw.fit, definitions, and by the proof of s5.C.tw.exist.denom.op.ribet under Theorem C): it was treated as acting on the space of forms of an auxiliary pair, but no step proved that it maps that space into itself. This is now proved, as Lean proves it, in a new node (s5.C.tw.exist.lifts.def.stable), and every user points to it.
+
 **Fixed in v51 (3 Dec 2026), errors in v50:**
 
 1. The gradings of the stages (s5.A.seesaw.defs.exact.grad, a definition under Theorem A): at every stage after the first it fixed its bijection only as "any bijection, fixed once", while a published proof and a new one need it to be the bijection of the graded matrices. It is now that bijection, as in Lean, and the published proof's comparison at the first stage is written out.
