@@ -28,6 +28,183 @@
 <p>No correction has been confirmed yet. This page will list each one as soon as it is.</p>
 <h2>Corrections found by our own checking</h2>
 <p>These were found by the independent checks and reviews of each version, not by readers’ reports, and each was fixed by the author’s decision. The corrections of earlier versions, v37 to v46, are listed below the latest ones; VERSIONS.md records every version’s changes.</p>
+<p><strong>Fixed or changed in v60 (17 Dec 2026), in v59:</strong></p>
+<p><em>Open steps (also in (F2) of s1.found):</em></p>
+<ol start="1">
+<li><strong>The fit of the filling data (s5.defs.poincare.series.fits), an open step,</strong> said that the constants of the admissibility bounds write "two of the thirteen" conditions. They now write all thirteen, and by the author's decision the phrase reads "the thirteen". The step stays open, and the count of open steps does not change. (FILLDEF entry 10.)
+</li>
+<li><strong>Summability of the amplitudes (s5.B.fill.moment.trace.sum), an open step,</strong> was stated for the filling data of Y₀ and the full Bessel functions. By the author's decision it now states the summability for every admissible filling over a stably unramified field, and for both the full and the cut Bessel functions, as Lean states it. The published statement is the instance for the filling data. The step stays open, and its read and break lines now give the line of the declaration itself (110; 108 is the first line of its doc comment). (FILLCRUDE entry 1; wording of the Step 161 review of v60, share F, O1.)
+</li>
+<li><strong>The energy at one level (s5.B.fill.moment.second.fix.main.pairs), an open step: wording.</strong> The opening clause linked the reduction to the link energy for its letters. Now that the reduction is proved and cites this step, that link would make the two nodes cite each other. By the author's decision the clause names the kinds of the letters and refers to the reduction in words. The meaning is unchanged, and the step stays open. (FILLCRUDEB entry 1.)
+</li>
+</ol>
+<p><em>Definitions widened to every filling or every exponent (the author's decisions 224, 228 and 242):</em></p>
+<ol start="4">
+<li><strong>The conditions of a Bessel system (s5.B.col.idx.sys.conds)</strong> were written only for the shape of the data. Lean states the Bessel system for every shape, size parameter and number of places, and the new definition of a filling needs that. By the author's decision the definition is widened in place to Lean's generality. A sentence keeps every published use at its meaning: where a node names no shape, the objects are those of the data's shape, with b the scale of the data. (FILLDEF entry 1.)
+</li>
+<li><strong>The objects of the filling theorem (s5.B.fill.defs)</strong> defined the Bessel degree and the mass only for the filling data and the field of the data. They are now defined for every filling and at every exponent, as Lean defines them. The mass is Lean's sum: a finite sum where only finitely many terms are nonzero, and 0 otherwise. At the field of the data it is the finite sum as before. A sentence keeps every published use at its meaning. (FILLDEF entry 2.)
+</li>
+<li><strong>The objects of the spread before ramification (s5.B.fill.moment.defs).</strong> The factor groups and the formula of the unipotent volume constant are now defined for every filling. The factors of the good idempotent are marked as for the filling data only. Published uses are unchanged. (FILLDEF entry 3.)
+</li>
+<li><strong>The amplitude sums (s5.B.fill.moment.trace.defs)</strong> are now defined for every filling, as Lean defines them.
+<ul>
+<li>The class cutoff, which the page called "a function fixed once", is now written out as Lean chooses it (new item (iv′)). It is the product of a cutoff for the class unipotent group and a box partition. The page says that the existence of the cutoff, which Lean proves, is not yet proved on the page.</li>
+<li>Two citations of the definitions of the data's field are given their source at every exponent.</li>
+<li>Item (i) now cites "E is a CM field" (s5.defs.field.cm) for the complex conjugation it uses at a general exponent, and identifies that conjugation with the page's conjugation.</li>
+<li>Item (vii), the energy, sums over the classes of a filling. It now cites the open step that the classes of a filling are finite (s5.shared.fill.finclasses, new in v60) for that finiteness. At the filling data, where every published use lies, the page proves the finiteness (s5.B.col.idx.fin).</li>
+<li>Item (i) said that the subgroup property of the Bessel group is used only inside the open steps that name it. A new lemma of wave 12, that the Bessel group is stable (s5.shared.fillcrude.stablebs), proves it and uses it, and the sentence now names it too. (Step 161 review of v60, share G, X1.)</li>
+<li>Published uses are unchanged. (FILLDEF entry 4, with the author's decisions 244 and 247.)</li>
+</ul>
+</li>
+<li><strong>Frames, fixers and fixing sets (s5.B.fill.moment.second.defs)</strong> are now defined for every filling. Fixers are now defined at every chosen place, as in Lean. For a general filling, the invertibility of the Gram matrix Jg_x is argued from the lemma that the lattice middle Gram matrix is unimodular (s5.shared.base6.latgramunimod). Published uses are unchanged. (FILLDEF entry 5.)
+</li>
+<li><strong>Rational frames, normal forms, levels and agreeing characters (s5.B.fill.moment.second.fix.main.agree.ag)</strong> are now defined for every filling. ϖ_S and g_S are taken from the definition of a filling, and the conjugation of E from its definition at every exponent. Item (v) proved ϖ_S ≠ 0, as the proof of s5.B.fill.moment.trace.defs.kp also did. That fact is now stated once, in s5.shared.fill.kappane (Lean's Filling.varpi_ne_zero), and (v) cites it. Published uses are unchanged. (FILLDEF entry 6 and C-FD1.)
+</li>
+<li><strong>The constants of the admissibility bounds (s5.B.fill.moment.second.fix.main.adm.ad)</strong> wrote two of the thirteen conditions of admissibility.
+</li>
+</ol>
+<p>    - Now all thirteen are written, for every filling, as Lean states them.</p>
+<p>    - (A13) is written as Lean states it, a quotient of real numbers.</p>
+<p>    - The node moves earlier on the page, after the amplitude sums, so that it stands before the steps that use the conditions. Its former parent now cites it as an earlier definition.</p>
+<p>    - At a general filling, the number of classes and the constants built on it presuppose that the classes are finite. The definition now cites the open step that states this (s5.shared.fill.finclasses), and the proof of it at the filling data (s5.B.col.idx.fin).</p>
+<p>    - Its labels (A1) and (A2) are kept. (FILLDEF entry 7, with the FILLDEF check's clause and the author's decision 244.)</p>
+<ol start="11">
+<li><strong>The level idele (s5.shared.fill1.gideledef)</strong> is now defined for every filling at its exponent. Published uses are unchanged. (FILLDEF entry 8.)
+</li>
+<li><strong>Links, terms of a link and coset amplitudes (s5.B.fill.moment.second.fix.main.coset.defs)</strong> are now defined for every filling. The conjugation of E is taken from its definition at every exponent, and the ring of finite adeles integral off a finite set of places is read at the exponent of the filling. Published uses are unchanged. (FILLDEF entry 9, with the Step 161 review of v60, share H, R2.)
+</li>
+<li><strong>The definition of forms (s5.defs.forms), item <em>Weyl modules</em>.</strong> One sentence is added: the weights, Weyl indices, Schur matrix and 𝒲 are defined in the same words for a weight on any finite index set of places. The published existence of Bessel systems and the multiplicativity of the Schur matrix already used these definitions at one place or at any family of places, beyond the published words; the sentence covers those uses. Its last clause says that the single place of the existence of Bessel systems is the place v of that existence statement, as the item binds v to every infinite place. (C-RP5, decision 234; the last clause by the Step 161 review of v60, share A, O1.)
+</li>
+</ol>
+<p><em>Statements widened (the author's decisions 234, 242, 247 and 251):</em></p>
+<ol start="14">
+<li><strong>E is a CM field (s5.defs.field.cm)</strong> was stated for the field of the data only, but its proof uses only η, N₀ and d.
+</li>
+</ol>
+<p>    - By the author's decision its statement now holds for the field E formed from any exponent η. A sentence keeps every earlier citation at its former meaning, the field of the data.</p>
+<p>    - Its parts (ii) and (iii) then state the same facts, at the same scope, as (ii) and (iii) of the earlier lemma on conjugation at every exponent (s4.data.c0.root.dg.conj). By the author's decision they now cite it, so the facts are proved once.</p>
+<p>    - The setup of the proof cites the same lemma for the facts on embeddings that it derived again, and an unused formula is removed. (Step 161 review of v60, share A, D1; the author's decision 249.)</p>
+<p>    - (FILLCRUDEC entry 1, with decision 246.)</p>
+<ol start="15">
+<li><strong>Conjugation of integral finite adeles (s5.shared.starmemo).</strong>
+</li>
+</ol>
+<p>    - Part (ii), that the conjugate of an integral finite adele is integral, was stated at the field of the data, and its proof cited a later node. A new proof in wave 12 argued the same fact at every exponent.</p>
+<p>    - By the author's decision, (ii) is now stated at every exponent, as Lean states it. Its proof cites the same fact from the earlier lemma on the finite adeles at every exponent (s4.data.c0.heis.ge.adel, part (iv)), which proves it place by place from the conjugation of the completions, and a sentence keeps every published use at the field of the data. (Step 161 review of v60, share B, R3.)</p>
+<p>    - The new proof and the published s5.A.short.scalar.star now cite it, so the fact is proved once. (Decision 247; FILLCRUDE check A1 (a).)</p>
+<ol start="16">
+<li><strong>The Gram matrix of the lattice basis (s5.shared.base6.latbasisgram).</strong>
+</li>
+</ol>
+<p>    - Parts (b) and (c), the lattice Gram matrix and the unitary group it gives, were stated for the filling data of Y₀. A new proof in wave 12 argued them for every filling.</p>
+<p>    - By the author's decision both are now stated for every filling, as Lean uses them. The lattice Gram matrix of a filling is written out in (b), and a sentence keeps every published use at the filling data.</p>
+<p>    - The proof of (b) is written for a general filling, and the new proof now cites (c). Part (a) is unchanged. (Decision 247; FILLCRUDE check A1 (b).)</p>
+<ol start="17">
+<li><strong>The Schur matrix facts (s5.A.short.gauge.weyl.schur, a proved lemma under Theorem A).</strong> The statement named the infinite places as the set of places of the column datum. v60 states it, as Lean's schur_mul_left and schur_map do, for any finite index set of places. The proof is unchanged, as it used only that the set of places is a finite index set. In (S1), the composition of two row substitutions, derived in place, now cites s5.shared.rep.rowsubst. (C-RP1 and C-RP9, decision 234.)
+</li>
+<li><strong>The Schur matrix facts at the identity (s5.C.tw.exist.line.theta.alg.weyl.schur, a proved lemma under Theorem C)</strong> are widened in the same way (Lean's schur_one and continuous_schur). Part (S2) obtained in place, from the definition of ev_A, that evaluating the generic family of matrices at the entries of a family A gives A. v60 states and proves this once as s5.shared.rep.genmat (Lean's genericMatrixAt_map_evalMat), and (S2) now cites it. (C-9 as the REP check rewords it, and C-RP2.)
+</li>
+<li><strong>Unitary invariance of the Gram form (s5.C.vol.rows.crude.deltasize.unit.inv) and its child (…unit.inv.contra)</strong> are widened in the same way (Lean's gramForm_conjWeylRep and weylGram_mul_schur): the family of unitary matrices is indexed by the places of the weight, any finite index set of places. The proofs are unchanged in substance. (C-RP3.)
+</li>
+<li><strong>Schur's lemma for the Schur matrices of unitary families (s5.defs.forms.alg.conv.schur.irr)</strong> is widened in the same way (Lean's scalar_of_commute_schur). Its note recorded that its narrow scope was chosen in Step 46 to keep other statements within their words; that reason now falls away. In Part 1, ev_g(Gt_τ) = g_τ now cites s5.shared.rep.genmat. (C-RP4 and C-RP8.)
+</li>
+<li><strong>The ℓ-adic bound for the compressed determinant (s5.C.vol.ratio.lift.padic)</strong> was stated for one linear map and one subspace, the case of its single use, while Lean states it for any linear map and any subspace; its proof uses nothing more. By the author's decision a sentence of the statement now gives the general case, and the proof says so; the published claim is unchanged. (Step 161 review of v60, share M, D1; the author's decision 251.)
+</li>
+</ol>
+<p><em>Proofs that now cite a fact proved once (decisions 228, 234 to 236, 240, 246, 247 and 249; statements unchanged):</em></p>
+<ol start="22">
+<li><strong>The scales are nonzero (s5.B.fill.moment.trace.defs.kp):</strong> kp_v ≠ 0 is now cited from s5.shared.fill.kappane, proved for every filling, where it is the second claim. (FILLDEF entry 11; the Step 161 review of v60 corrected the merged text, which called it the first claim, share F, R1, and the letter of this entry, share F, O2.)
+</li>
+<li><strong>The trace of a small idempotent (s5.B.fill.moment.trace):</strong> Part 2 cites s5.shared.fillcrude.ampsplit (the split of an amplitude sum along any set, for every admissible filling, applied at the Bessel group; wording of the Step 161 review of v60, share F, O2). (FILLCRUDE entry 2.)
+</li>
+<li><strong>The reduction of an element of the lattice stabilizer (s5.shared.base6.redabove):</strong> the proof cites s5.shared.fillcrude.redabove at the filling data. (FILLCRUDE entry 3.)
+</li>
+<li><strong>Leading minors and the discriminant are invariant under the unipotent group (s5.B.fill.moment.second.fix.main.coset.minor):</strong> the whole proof (Steps 1 to 5) is one application of s5.shared.fillcrude.discunip, whose statement also gives the leading minors. The identifications are checked entry by entry. (FILLCRUDEB entry 2, which replaces FILLCRUDE's entry 4.)
+</li>
+<li><strong>Roots of unity of E (s5.defs.twist.exist.roots):</strong>
+</li>
+</ol>
+<p>    - Part 5 cites the bound φ(d)φ(n) ≤ [M:ℚ] for coprime orders (s5.shared.w12.totient), and the positivity of φ(N₁) is given its reason.</p>
+<p>    - [E:ℚ] = 2φ(N₁), which Part 5 derived again from the minimal polynomial of ζ, is now cited from (v) of s5.defs.field.cm.</p>
+<p>    - (FILLCRUDEB entry 3 and the author's decision 247.)</p>
+<ol start="27">
+<li><strong>Irreducibility over K (s4.remeq.ident.irr):</strong> Step 2 cites s5.shared.w12.totient, as the Lean proof does. (FILLCRUDEB entry 4.)
+</li>
+<li><strong>Place facts (s4.data.c0.places), (P2):</strong>
+</li>
+</ol>
+<p>    - (P2) used that E, at the exponent of the node, is a CM field, with no anchor on the page at that scope. It now cites the widened s5.defs.field.cm.</p>
+<p>    - The step that identifies the bar with the complex conjugation of the CM field E is now written out: the complex conjugation of the CM field E and the bar both turn ψ₀ into complex conjugation, and only one map does, by (iii) of s4.data.c0.root.dg.conj. (Wording of the Step 161 review of v60, share A, R1.)</p>
+<p>    - (FILLCRUDEC entry 2, with the sentence the Step 159 check adds for C1; decisions 242 and 245.)</p>
+<ol start="29">
+<li><strong>The number of infinite places on the logarithmic scale (s5.shared.base6.logf):</strong> Steps 1 to 5 read the scale conditions and bounded td, and through it f from below, in place. They are replaced by a citation of both bounds of td from (viii) of s5.shared.sizes.qty and a one-line lower bound; the proof has three steps. (C-SZ1; wording of the Step 161 review of v60, share A, R4.)
+</li>
+<li><strong>The size bound (s5.A.size.num), (Q7):</strong> w_m(σ) ≤ 2b cites (c) of s5.shared.sizes.wtwob at j = m. (C-SZ2.)
+</li>
+<li><strong>The bound on the grid parameters (s5.C.vol.rows.crude.box.param):</strong> Part 1 (iii) bounded the top weight w_{2m} ≤ 2b in place. It now cites (c) of s5.shared.sizes.wtwob, and the opening sentence no longer lists the size facts it used only there. (C-6, with the SIZES check's correction of the entry.) Part 1 (ii) also asserted three facts without a reason, β(τ) &gt; 0, r ≥ 1 and m ≥ 1, an unexecuted step present since v1; they now cite (ii) and (i) of the size node s5.defs.theta.datum.corr.gp.size. (Step 161 review of v60, share O, R1.)
+</li>
+<li><strong>The polynomial of a Schur image (s5.A.defs.chain.res.branch.exist.tps):</strong> Part 4 cites s5.shared.rep.detpowzero (dp_0 = 1). (C-10.) Part 5, (5a): that the composite of two row substitutions is the substitution of the product family, derived in place by exchanging two finite sums, now cites s5.shared.rep.rowsubst. (Step 161, share C, D1; decision 2; the author's decision 249.)
+</li>
+<li><strong>An integer branching matrix (s5.A.defs.chain.res.branch.exist.bmat):</strong> dp_0 = 1, computed in place, now cites s5.shared.rep.detpowzero. (C-RP6.)
+</li>
+<li><strong>An integer branching matrix from an integral kernel identity (s5.A.defs.chain.res.branch.exist.itm2):</strong>
+</li>
+</ol>
+<p>    - Step (6a) of Part 6 cites s5.shared.rep.rowsubst.</p>
+<p>    - Part 3 asserted dp_0 = 1 without a reason, an unexecuted step; it now cites s5.shared.rep.detpowzero.</p>
+<p>    - (C-8 and C-RP7.)</p>
+<ol start="35">
+<li><strong>Multiplicativity of the Schur matrix (s5.B.col.idx.free.mult)</strong> and <strong>the Schur matrix of rectangular matrices (s5.pair.gram.kernel.sm.expand.rect):</strong> Parts 7 and 8 of the second derived in place that composing two row substitutions gives the row substitution of the product; they now cite s5.shared.rep.rowsubst (C-RP11), with a parenthesis saying why its substitutions are the ones used there (Step 161 review of v60, share K, O1). Parts 1 to 3 of the second proved the expansion of a row of the rectangular Schur matrix, which the new s5.shared.rep.vecmul states at a wider scope; by the author's decision they now cite it (Step 161 review, share K, D1; decision 249). Parts 1 and 2 of the first proved its two identities in place; since v60 the Schur matrix facts (s5.A.short.gauge.weyl.schur) and the Schur matrix facts at the identity (s5.C.tw.exist.line.theta.alg.weyl.schur) state them for any finite index set of places, and by the author's decision Parts 1 and 2 now cite their (S1) (Step 161 review, share D, D1; decision 249; C-RP10 had first made Part 1 cite s5.shared.rep.rowsubst). The statements are unchanged.
+</li>
+<li><strong>Openness of levels (s5.C.tw.exist.finite.hecke.facts.open):</strong> its whole statement, that the level is an open subgroup, is also the third claim of the earlier published lemma on the openness of the levels (s5.B.fill.mass.open), proved at the same scope from the same Lean declaration. By the author's decision the proof now cites that claim for the openness and keeps only the argument that the level is a subgroup. The statement is unchanged. (C-14, which first made one step cite (b) of s5.shared.endmem.kfmap; the Step 161 review of v60, share I, D1; decision 249.)
+</li>
+<li><strong>The clauses on the lifts and the end chains (s5.C.vol.rows.crude.period.facts.defined.lift):</strong>
+</li>
+</ol>
+<p>    - Part 1 cites (b) of s5.shared.endmem.kfmap for rk(𝗄) = 1 on K(an).</p>
+<p>    - Part 1 now also cites kfmap's first claim for the invertibility of rk(𝗄), and (i) of s5.C.vol.rows.crude.end.col.onto, which states for every modulus that the reduction is a group homomorphism, for the multiplicativity of rk, which it had derived again. (The second citation by the Step 161 review of v60, share N, D1; decision 249.)</p>
+<p>    - (C-15 and the author's decision 247, P2.)</p>
+<ol start="38">
+<li><strong>The matrix of oh, and the continuity of oh and of the determinant (s5.C.vol.rows.crude.grid.lib.facts.pr.top):</strong> Part 2 cites s5.shared.endmem.contiff (Lean's G.continuous_iff). (C-11.)
+</li>
+<li><strong>Moving a point of the chosen level into the grid level (s5.C.vol.rows.crude.initial.restrict.move):</strong> Part 5 proved in place that diag(u𝗏, 1) lies in K₀. This is the membership part of s5.shared.endmem.mapblock, which Part 5 now cites, at the exponent of the data. (Decision 247, P1 of the ENDMEM check.)
+</li>
+<li><strong>The facts on the grids (s5.C.vol.rows.crude.grid.facts):</strong> Part 8 counted the indices of sign −1 in place. It now cites s5.C.vol.rows.crude.grid.facts.negcount. (C-22.)
+</li>
+<li><strong>The descents of the triangle (s5.C.vol.rows.inj.data.desc):</strong> the proof proved inside itself that the lifts of the triangle are modular lifts (Part 2), and the square law (Parts 5 to 11). The square law of the triangle, closed in wave 12, needs both, more generally. Both are now stated once, in s5.C.vol.rows.inj.data.desc.sqlaw, which this proof cites. (C-SQ1, decision 235.) Its opening paragraph no longer names the objects that only the former Parts 5 to 11 used. (Step 161 review of v60, share O, O1.)
+</li>
+<li><strong>The line-value product formula (s5.C.vol.ratio.lift.hecke.lvp)</strong> was proved for the three line pairs of a lift only. Lean states it for every pair, and the cost of the square law needs another pair. s5.C.vol.ratio.factor.lvpeq proves it for a general pair, and this node now cites it. (C-SQ3, decision 235.)
+</li>
+<li><strong>The tameness facts of the triangle (s5.C.vol.rows.inj.data.desc.tame):</strong> Part 3 (i) to (iii), on the places of the triangle modulus, now cite s5.C.vol.ratio.factor.triplaces. (C-SQ4.)
+</li>
+<li><strong>Conjugation preserves the integral adeles (s5.A.short.scalar.star):</strong> its proof now cites (ii) of s5.shared.starmemo, widened in v60 (entry 15). The statement is unchanged. (A consequence of decision 247, written at the merge; see Section 7.)
+</li>
+<li><strong>The column level is a level (s5.B.col.idx.open), Part 3 (i):</strong> it proved in place that an element of a principal level reduces to the identity at a place containing the level element, which is (b) of the new lemma s5.shared.endmem.kfmap (Lean's map_eq_one_of_principalLevel). By the author's decision it now cites (b). The statement is unchanged. (Step 161 review of v60, share B, D2; decision 249.)
+</li>
+<li><strong>Openness of the levels (s5.B.fill.mass.open), Part 4:</strong> it proved the same reduction in place, by valuations, and by the author's decision now cites (b) of s5.shared.endmem.kfmap for it. The statement is unchanged. (Step 161 review of v60, share B, D2; decision 249.)
+</li>
+<li><strong>The positivity of the normalization (s5.B.fill.moment.defs.pos), Part 2:</strong> it checked in place that the unipotent volume constant cv_S of the filling data is positive, and a new proof of wave 12 checked the same for every filling. By the author's decision that fact is now one proved node, s5.shared.fill.cvpos (Lean's Filling.unipCovolume_pos), placed just before this one, and both proofs cite it. The statement is unchanged. (Step 161 review of v60, share F, D1; decision 249.)
+</li>
+<li><strong>The tameness facts of the line constants (s5.C.vol.ratio.lift.cmp.line.tame):</strong> Part 1 (i), the converse, and (ii), on the chosen places and the places of Q, now cite (i) and (ii) of s5.C.vol.ratio.factor.triplaces, which states them once. Nothing else changes. (Step 161, share J, D1; decision 2; the author's decision 249.)
+</li>
+<li><strong>The dual tables (s5.C.vol.ratio.lift.padic.tables), Part 2:</strong> it proved the identity (FW) between the Fock matrix and the Gram matrix again from Lemma 5.0b.2a, although (a) of the earlier lemma s5.A.defs.chain.res.branch.exist.hkc (since v55; Lean's weylGram_mul_fockPairing) states it. By the author's decision Part 2 now cites (a) and transposes it. The statement is unchanged. (Step 161 review of v60, share M, D3; decision 249.)
+</li>
+<li><strong>Auerbach's lemma (s5.C.vol.ratio.lift.padic.auerbach and s5.C.tw.exist.denom.op.ribet.cp.lat.auer)</strong> was proved twice: for a finite set of forms, and for a compact family, whose proof applied the finite case. Lean has one lemma, exists_auerbach. By the author's decision the lemma for a compact family now proves in place, by Lean's route, the step it took from the finite case, and the finite case is now proved by citing the lemma for a compact family, with the discrete topology on the finite set. The statements are unchanged. (Step 161 review of v60, share M, D2; decision 249.)
+</li>
+<li><strong>The kernel at an array (s5.A.defs.chain.res.branch.exist.wkb):</strong> Part 2 derived in place, by exchanging two finite sums, that composing two row substitutions gives the substitution of the product family. It now cites s5.shared.rep.rowsubst. The statement is unchanged. (Step 163, confirmation of v60, A2, from the Step 161 review, share C, A2; decision 2; the author's decision 254.)
+</li>
+</ol>
+<p><em>Spelling (the author's decisions 252 and 253):</em></p>
+<ol start="52">
+<li><strong>Spelling:</strong> "cancelling" and "cancelled" are made American ("canceling", "canceled") in the published text, 20 occurrences in 18 nodes, one of them in a note, and "specialised" becomes "specialized" in the read lines of s5.C.vol.ratio.lift.cmp and of the open step s5.C.vol.ratio.factor.rallis.aux. No claim changes. (Step 161 review of v60, share J, D2, share K, R3, and share L, O2; Step 163, confirmation of v60, A1; the author's decisions 252 and 253.)
+</li>
+</ol>
+<p><em>Version notes, not corrections:</em></p>
+<ul>
+<li>The closures of fun.sizes, rep, crude (moved), off.energy (moved) and gram.square: ids and statements unchanged.</li>
+<li>The rename of the shape's letter κ to X_𝔰 is in v60 nodes only.</li>
+</ul>
+<p>(The tables of the plan count C-1 to C-23; C-7, C-12, C-13, C-20 and C-21 needed no edit, and C-16 to C-19 wait for wave 13, as the ENDMEM and REP reports say.)</p>
 <p><strong>Fixed or changed in v59 (16 Dec 2026), in v58:</strong></p>
 <ol>
 <li>The open step on the splitting character of E (s5.defs.twist.exist.split, under the definitions of Section 5) stated its parts (ii) and (iii) only for the field of the data. Part (ii) is the value −1 of a splitting character at the uniformizer of a finite place fixed by the conjugation, and part (iii) is the primitive 5040-th root of unity. Lean states both for the field E of every exponent, and the Weil operator at every exponent needs them there. By the author's decision both are now stated at every exponent, as part (i) has been since v47. At the exponent of the data they are the published statements. The step stays open, and the count of open steps does not change.</li>
